@@ -1,0 +1,362 @@
+[
+ {
+  "title": "Christkindlmarkt",
+  "start": "2026-11-20",
+  "end": "2026-12-24",
+  "time": "",
+  "venue": "Marienplatz",
+  "category": "Market",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "Tollwood Winter Festival",
+  "start": "2026-11-24",
+  "end": "2026-12-23",
+  "time": "",
+  "venue": "Theresienwiese",
+  "category": "Festival",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "Pink Christmas",
+  "start": "2026-11-20",
+  "end": "2026-12-20",
+  "time": "",
+  "venue": "Stephansplatz",
+  "category": "Market",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "Residenz Christmas Village",
+  "start": "2026-11-16",
+  "end": "2026-12-22",
+  "time": "",
+  "venue": "Residenz",
+  "category": "Market",
+  "url": "https://appsavvytraveller.com/munich-christmas-markets/",
+  "major": false
+ },
+ {
+  "title": "Medieval Christmas Market",
+  "start": "2026-11-20",
+  "end": "2026-12-23",
+  "time": "",
+  "venue": "Wittelsbacherplatz",
+  "category": "Market",
+  "url": "https://appsavvytraveller.com/munich-christmas-markets/",
+  "major": false
+ },
+ {
+  "title": "Formula 1 Exhibition",
+  "start": "2026-12-01",
+  "end": "2027-01-10",
+  "time": "",
+  "venue": "Paketposthalle",
+  "category": "Exhibition",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "Stonehenge exhibition",
+  "start": "2026-09-18",
+  "end": "2027-08-29",
+  "time": "",
+  "venue": "Archäologische Staatssammlung",
+  "category": "Exhibition",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "Rea Garvey Christmas concert",
+  "start": "2026-12-12",
+  "end": "2026-12-12",
+  "time": "20:00",
+  "venue": "Olympiahalle",
+  "category": "Concert",
+  "url": "https://www.in-muenchen.de/locations/olympiahalle.html",
+  "major": false
+ },
+ {
+  "title": "Krampus run",
+  "start": "2026-12-13",
+  "end": "2026-12-13",
+  "time": "",
+  "venue": "City centre",
+  "category": "Festival",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "PUR",
+  "start": "2026-12-16",
+  "end": "2026-12-16",
+  "time": "20:00",
+  "venue": "Olympiahalle",
+  "category": "Concert",
+  "url": "https://www.in-muenchen.de/locations/olympiahalle.html",
+  "major": false
+ },
+ {
+  "title": "FC Bayern v Werder Bremen",
+  "start": "2026-12-18",
+  "end": "2026-12-18",
+  "time": "20:30",
+  "venue": "Allianz Arena",
+  "category": "Sport",
+  "url": "https://fcbayern.com",
+  "major": false
+ },
+ {
+  "title": "Night of the Proms",
+  "start": "2026-12-18",
+  "end": "2026-12-20",
+  "time": "",
+  "venue": "Olympiahalle",
+  "category": "Concert",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "FLARE Festival",
+  "start": "2026-12-18",
+  "end": "2027-01-03",
+  "time": "",
+  "venue": "Alte Paketposthalle",
+  "category": "Festival",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "Bonez MC & RAF Camora",
+  "start": "2026-12-21",
+  "end": "2026-12-22",
+  "time": "",
+  "venue": "Olympiahalle",
+  "category": "Concert",
+  "url": "https://www.muenchen-online.de/highlights-muenchen/unsere-konzert-highlights-2026/",
+  "major": false
+ },
+ {
+  "title": "Drumming Christmas",
+  "start": "2026-12-24",
+  "end": "2026-12-24",
+  "time": "",
+  "venue": "Isarphilharmonie",
+  "category": "Concert",
+  "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
+  "major": false
+ },
+ {
+  "title": "BAU trade fair",
+  "start": "2027-01-11",
+  "end": "2027-01-15",
+  "time": "",
+  "venue": "Messe München",
+  "category": "Trade fair",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Handball World Championship (Munich group games)",
+  "start": "2027-01-13",
+  "end": "2027-01-18",
+  "time": "",
+  "venue": "SAP Garden",
+  "category": "Sport",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Street carnival (München narrisch)",
+  "start": "2027-02-07",
+  "end": "2027-02-09",
+  "time": "",
+  "venue": "City centre",
+  "category": "Festival",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "f.re.e travel and leisure fair",
+  "start": "2027-02-10",
+  "end": "2027-02-14",
+  "time": "",
+  "venue": "Messe München",
+  "category": "Trade fair",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Strong beer festival",
+  "start": "2027-02-26",
+  "end": "2027-03-21",
+  "time": "",
+  "venue": "Nockherberg",
+  "category": "Festival",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "International Crafts Fair",
+  "start": "2027-03-10",
+  "end": "2027-03-14",
+  "time": "",
+  "venue": "Messe München",
+  "category": "Trade fair",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "BMW Open tennis",
+  "start": "2027-04-10",
+  "end": "2027-04-18",
+  "time": "",
+  "venue": "MTTC Iphitos",
+  "category": "Sport",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Frühlingsfest (spring festival)",
+  "start": "2027-04-16",
+  "end": "2027-05-02",
+  "time": "",
+  "venue": "Theresienwiese",
+  "category": "Festival",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Auer Maidult fair",
+  "start": "2027-04-24",
+  "end": "2027-05-02",
+  "time": "",
+  "venue": "Mariahilfplatz",
+  "category": "Market",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Herbert Grönemeyer",
+  "start": "2027-05-29",
+  "end": "2027-05-30",
+  "time": "20:00",
+  "venue": "Olympiahalle",
+  "category": "Concert",
+  "url": "https://www.muenchen.de/veranstaltungen/konzerte/herbert-groenemeyer",
+  "major": true
+ },
+ {
+  "title": "Bon Jovi",
+  "start": "2027-06-16",
+  "end": "2027-06-16",
+  "time": "",
+  "venue": "Allianz Arena",
+  "category": "Concert",
+  "url": "https://www.munich.travel/en/topics/arts-culture/munich-concerts",
+  "major": true
+ },
+ {
+  "title": "Tollwood Summer Festival",
+  "start": "2027-06-18",
+  "end": "2027-07-18",
+  "time": "",
+  "venue": "Olympiapark",
+  "category": "Festival",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Filmfest München",
+  "start": "2027-06-25",
+  "end": "2027-07-04",
+  "time": "",
+  "venue": "Various cinemas",
+  "category": "Festival",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Oasis",
+  "start": "2027-07-02",
+  "end": "2027-07-03",
+  "time": "",
+  "venue": "Allianz Arena",
+  "category": "Concert",
+  "url": "https://www.munich.travel/en/topics/arts-culture/munich-concerts",
+  "major": true
+ },
+ {
+  "title": "Oasis (third show)",
+  "start": "2027-07-06",
+  "end": "2027-07-06",
+  "time": "",
+  "venue": "Allianz Arena",
+  "category": "Concert",
+  "url": "https://www.munich.travel/en/topics/arts-culture/munich-concerts",
+  "major": true
+ },
+ {
+  "title": "Bruno Mars",
+  "start": "2027-07-11",
+  "end": "2027-07-11",
+  "time": "",
+  "venue": "Allianz Arena",
+  "category": "Concert",
+  "url": "https://www.munich.travel/en/topics/arts-culture/munich-concerts",
+  "major": true
+ },
+ {
+  "title": "Stray Kids",
+  "start": "2027-07-17",
+  "end": "2027-07-17",
+  "time": "",
+  "venue": "Allianz Arena",
+  "category": "Concert",
+  "url": "https://www.munich.travel/en/topics/arts-culture/munich-concerts",
+  "major": true
+ },
+ {
+  "title": "IAA Mobility",
+  "start": "2027-09-07",
+  "end": "2027-09-12",
+  "time": "",
+  "venue": "Messe München and city centre",
+  "category": "Trade fair",
+  "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
+  "major": true
+ },
+ {
+  "title": "Oktoberfest",
+  "start": "2027-09-18",
+  "end": "2027-10-03",
+  "time": "",
+  "venue": "Theresienwiese",
+  "category": "Festival",
+  "url": "https://www.muenchen.de/en/events/oktoberfest",
+  "major": true
+ },
+ {
+  "title": "EXPO REAL",
+  "start": "2027-10-04",
+  "end": "2027-10-06",
+  "time": "",
+  "venue": "Messe München",
+  "category": "Trade fair",
+  "url": "https://ferienwohnungen-muenchen.com/en/guide/messe-munich-dates/",
+  "major": true
+ },
+ {
+  "title": "productronica",
+  "start": "2027-11-16",
+  "end": "2027-11-19",
+  "time": "",
+  "venue": "Messe München",
+  "category": "Trade fair",
+  "url": "https://ferienwohnungen-muenchen.com/en/guide/messe-munich-dates/",
+  "major": true
+ }
+]

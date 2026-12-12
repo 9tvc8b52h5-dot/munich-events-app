@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Munich Events</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Munich">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#20242b">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root { color-scheme: dark; --floor:#20242b; --steel:#2b3039; --steel2:#353b46; --chalk:#f1f3f5; --dim:#98a1ad; --blue:#4c9be8;
+        --display: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; }
+* { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+html { background: var(--floor); }
+body { margin:0 auto; max-width:560px; font-family:-apple-system,system-ui,sans-serif; color:var(--chalk);
+       padding: calc(env(safe-area-inset-top) + 18px) 18px calc(100px + env(safe-area-inset-bottom)); }
+h1 { font:800 34px/1.1 var(--display); letter-spacing:-.02em; margin:6px 0 4px; }
+h2 { font:800 15px var(--display); color:var(--dim); margin:22px 0 8px; }
+.stamp { color:var(--dim); font-size:13px; margin:0 0 14px; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; }
+.chips button { font:700 14px var(--display); color:var(--chalk); background:var(--steel); border:0; border-radius:99px; padding:8px 14px; }
+.chips button[aria-pressed="true"] { background:var(--blue); color:#0b1520; }
+.event { display:block; background:var(--steel); border-radius:18px; padding:14px 16px; margin-bottom:8px; color:inherit; text-decoration:none; overflow-wrap:anywhere; }
+.title { font:700 17px var(--display); }
+.meta { color:var(--dim); font-size:14px; margin-top:4px; }
+.new { background:var(--blue); color:#0b1520; font:800 11px var(--display); border-radius:6px; padding:2px 6px; margin-left:8px; vertical-align:2px; }
+.empty { color:var(--dim); text-align:center; margin-top:30px; }
+nav { position:fixed; left:0; right:0; bottom:0; display:flex; padding-bottom:env(safe-area-inset-bottom);
+      background:rgba(32,36,43,.92); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border-top:1px solid rgba(255,255,255,.08); }
+nav button { flex:1; background:none; border:0; border-top:3px solid transparent; padding:16px 0 14px; font:700 16px var(--display); color:var(--dim); }
+nav button[aria-pressed="true"] { color:var(--chalk); border-top-color:var(--blue); }
+</style>
+</head>
+<body>
+<h1>Munich Events</h1>
+<p class="stamp" id="stamp">Loading…</p>
+<div class="chips" id="chips"></div>
+<main id="list"></main>
+<nav>
+  <button data-view="soon" aria-pressed="true">Next 14 days</button>
+  <button data-view="major" aria-pressed="false">Major events</button>
+</nav>
+<script>
+let data = { events: [] }, view = 'soon', category = 'All';
+const $ = id => document.getElementById(id);
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
+const plus = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
+const fmt = (day, options) => new Date(day + 'T12:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', ...options });
+const short = day => fmt(day, { day: 'numeric', month: 'short' });
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text) node.textContent = text;
+  return node;
+}
+
+function card(e) {
+  const web = /^https?:\/\//.test(e.url || '');
+  const box = el(web ? 'a' : 'div', 'event');
+  if (web) { box.href = e.url; box.target = '_blank'; box.rel = 'noopener'; }
+  const title = el('div', 'title', e.title);
+  if (e.firstSeen && e.firstSeen >= plus(today, -2)) title.append(el('span', 'new', 'NEW'));
+  let dates = '';
+  if (e.end > e.start) dates = e.start < today ? 'until ' + short(e.end) : short(e.start) + ' – ' + short(e.end);
+  else if (view === 'major') dates = short(e.start);
+  box.append(title, el('div', 'meta', [dates, e.time, e.venue, e.category, e.credit].filter(Boolean).join(' · ')));
+  return box;
+}
+
+function inView() {
+  const current = data.events.filter(e => e.end >= today);
+  return view === 'major' ? current.filter(e => e.major) : current.filter(e => e.start <= plus(today, 13));
+}
+
+function render() {
+  const events = inView();
+  const names = ['All', ...[...new Set(events.map(e => e.category))].sort()];
+  if (!names.includes(category)) category = 'All';
+  $('chips').replaceChildren(...names.map(name => {
+    const chip = el('button', '', name);
+    chip.setAttribute('aria-pressed', name === category);
+    chip.onclick = () => { category = name; render(); };
+    return chip;
+  }));
+
+  const groups = new Map(), running = [];
+  for (const e of events.filter(e => category === 'All' || e.category === category)) {
+    if (view === 'soon' && e.start < today) { running.push(e); continue; }
+    const heading = view === 'soon'
+      ? fmt(e.start, { weekday: 'long', day: 'numeric', month: 'long' })
+      : fmt(e.start, { month: 'long', year: 'numeric' });
+    if (!groups.has(heading)) groups.set(heading, []);
+    groups.get(heading).push(e);
+  }
+  if (running.length) groups.set('Already running', running.sort((a, b) => a.end.localeCompare(b.end)));
+  $('list').replaceChildren(...[...groups].flatMap(([heading, items]) => [el('h2', '', heading), ...items.map(card)]));
+  if (!groups.size) $('list').append(el('p', 'empty', 'Nothing listed here yet.'));
+}
+
+document.querySelectorAll('nav button').forEach(button => button.onclick = () => {
+  view = button.dataset.view;
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-pressed', b === button));
+  render();
+  scrollTo(0, 0);
+});
+
+fetch('events.json', { cache: 'no-store' })
+  .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+  .then(json => {
+    data = json;
+    $('stamp').textContent = 'Updated ' + short(data.updated.slice(0, 10)) + ' · Munich time';
+    render();
+  })
+  .catch(() => { $('stamp').textContent = 'Could not load events. Check your connection and reload.'; });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>

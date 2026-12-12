@@ -1,0 +1,280 @@
+#!/usr/bin/env python3
+"""Rebuild events.json from curated.json and the pages in sources.json.
+
+Standard library only. Reads the schema.org "Event" data that listing pages
+embed for search engines, and skips pages that robots.txt disallows.
+"""
+import datetime as dt
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import urllib.robotparser
+from html import unescape
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TZ = ZoneInfo("Europe/Berlin")
+UA = "munich-events/1.0 (personal event calendar)"
+DAYS_AHEAD = 14
+BIG_VENUES = ("allianz arena", "olympiastadion", "theresienwiese", "messe münchen")
+MONTHS = ["januar", "februar", "maerz", "april", "mai", "juni", "juli",
+          "august", "september", "oktober", "november", "dezember"]
+CATEGORIES = {"MusicEvent": "Concert", "SportsEvent": "Sport", "Festival": "Festival",
+              "ExhibitionEvent": "Exhibition", "ComedyEvent": "Comedy",
+              "TheaterEvent": "Theatre"}
+LD_JSON = re.compile(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", re.S | re.I)
+
+
+def load(name, default):
+    try:
+        with open(os.path.join(HERE, name), encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def fetch(url):
+    request = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "de,en"})
+    with urllib.request.urlopen(request, timeout=30) as response:
+        charset = response.headers.get_content_charset() or "utf-8"
+        return response.read(5_000_000).decode(charset, "replace")
+
+
+def allowed(url):
+    parts = urllib.parse.urlsplit(url)
+    try:
+        text = fetch(f"{parts.scheme}://{parts.netloc}/robots.txt")
+    except urllib.error.HTTPError as err:
+        return err.code not in (401, 403) and err.code < 500
+    robots = urllib.robotparser.RobotFileParser()
+    robots.parse(text.splitlines())
+    return robots.can_fetch(UA, url)
+
+
+def walk(node):
+    if isinstance(node, list):
+        for item in node:
+            yield from walk(item)
+    elif isinstance(node, dict):
+        kinds = node.get("@type")
+        kinds = kinds if isinstance(kinds, list) else [kinds]
+        if node.get("startDate") and any(
+                isinstance(k, str) and (k.endswith("Event") or k == "Festival") for k in kinds):
+            yield node
+        for value in node.values():
+            yield from walk(value)
+
+
+def when(value):
+    """Return (date, time) in Munich, or None if the value is unreadable."""
+    value = str(value).strip()
+    try:
+        if len(value) <= 10:
+            return dt.date.fromisoformat(value).isoformat(), ""
+        stamp = dt.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    if stamp.tzinfo:
+        stamp = stamp.astimezone(TZ)
+    clock = stamp.strftime("%H:%M")
+    return stamp.date().isoformat(), "" if clock == "00:00" else clock
+
+
+def normalize(node, source, page_url):
+    title = unescape(str(node.get("name") or "")).strip()
+    start = when(node.get("startDate"))
+    if not title or not start or "Cancelled" in str(node.get("eventStatus")):
+        return None
+    end = when(node.get("endDate") or node.get("startDate")) or start
+    place = node.get("location")
+    if isinstance(place, list):
+        place = place[0] if place else None
+    venue, city = "", ""
+    if isinstance(place, dict):
+        venue = unescape(str(place.get("name") or "")).strip()
+        address = place.get("address")
+        city = str(address.get("addressLocality") or "") if isinstance(address, dict) else str(address or "")
+    elif place:
+        venue = str(place)
+    if city and not re.search(r"münchen|muenchen|munich", city, re.I):
+        return None
+    venue = venue or source.get("venue", "")
+    kind = node.get("@type")
+    kind = kind[0] if isinstance(kind, list) else kind
+    link = node.get("url")
+    link = urllib.parse.urljoin(page_url, link) if isinstance(link, str) else page_url
+    return dict(title=title, start=start[0], end=max(end[0], start[0]), time=start[1], venue=venue,
+                category=CATEGORIES.get(kind, source["category"]), url=link,
+                major=any(v in venue.lower() for v in BIG_VENUES), source=source["name"], raw=node)
+
+
+def parse_page(html, source, page_url):
+    found = []
+    for block in LD_JSON.findall(html):
+        try:
+            data = json.loads(block.strip(), strict=False)
+        except ValueError:
+            continue
+        found += filter(None, (normalize(n, source, page_url) for n in walk(data)))
+    return found
+
+
+def infranode(text, source):
+    """Open-data feed. Keeps only records that carry a Creative Commons licence."""
+    data = json.loads(text)
+    starts = ("startDate", "start_date", "start", "starts_at", "date_from", "date")
+    ends = ("endDate", "end_date", "end", "ends_at", "date_to")
+
+    def records(node):
+        if isinstance(node, list):
+            for item in node:
+                yield from records(item)
+        elif isinstance(node, dict):
+            if node.get("name") and any(node.get(k) for k in starts):
+                yield node
+            else:
+                for value in node.values():
+                    yield from records(value)
+
+    found, first = [], None
+    for item in records(data):
+        first = first or item
+        licence = str(item.get("license") or "")
+        start = when(next(item[k] for k in starts if item.get(k)))
+        if "cc" not in licence.lower() or not start:
+            continue
+        end = when(next((item[k] for k in ends if item.get(k)), "")) or start
+        place = item.get("venue") or item.get("location") or ""
+        venue = str(place.get("name") or "") if isinstance(place, dict) else str(place)
+        found.append(dict(
+            title=str(item["name"]).strip(), start=start[0], end=max(end[0], start[0]), time=start[1],
+            venue=venue, category=source["category"], url=item.get("url") or item.get("website") or "",
+            major=any(v in venue.lower() for v in BIG_VENUES), source=source["name"],
+            credit=f"destination.one, {licence}"))
+    if not found:  # record the shape so the parser can be adjusted
+        raise ValueError("no usable records: " + json.dumps(first or data, ensure_ascii=False)[:600])
+    return found
+
+
+def page_urls(template, today):
+    urls = []
+    for day in (today, today + dt.timedelta(days=DAYS_AHEAD)):
+        url = template.format(month=MONTHS[day.month - 1], year=day.year)
+        if url not in urls:
+            urls.append(url)
+    return urls
+
+
+def ticketmaster(key, today):
+    """Optional official feed, used when a TICKETMASTER_KEY secret is set."""
+    last = today + dt.timedelta(days=DAYS_AHEAD)
+    query = urllib.parse.urlencode({
+        "apikey": key, "city": "Munich", "countryCode": "DE", "size": 200, "sort": "date,asc",
+        "startDateTime": f"{today}T00:00:00Z", "endDateTime": f"{last}T23:59:59Z"})
+    data = json.loads(fetch("https://app.ticketmaster.com/discovery/v2/events.json?" + query))
+    names = {"Music": "Concert", "Sports": "Sport"}
+    found = []
+    for item in data.get("_embedded", {}).get("events", []):
+        start = item.get("dates", {}).get("start", {})
+        if not start.get("localDate"):
+            continue
+        venue = (item.get("_embedded", {}).get("venues") or [{}])[0].get("name", "")
+        segment = (item.get("classifications") or [{}])[0].get("segment", {}).get("name", "")
+        found.append(dict(title=item["name"], start=start["localDate"], end=start["localDate"],
+                          time=start.get("localTime", "")[:5], venue=venue,
+                          category=names.get(segment, "Event"), url=item.get("url", ""),
+                          major=any(v in venue.lower() for v in BIG_VENUES), source="Ticketmaster"))
+    return found
+
+
+def key(event):
+    return re.sub(r"\W+", "", event["title"].lower()), event["start"]
+
+
+def same(a, b):
+    """True when two listings on one day describe the same event."""
+    if a["start"] != b["start"]:
+        return False
+    short, long = sorted((re.findall(r"\w+", a["title"].lower()), re.findall(r"\w+", b["title"].lower())), key=len)
+    return long[:len(short)] == short or (a["time"] == b["time"] and len(short) >= 3 and long[:3] == short[:3])
+
+
+def merge(curated, scraped, old, failed, today):
+    """Curated entries win over scraped duplicates; failed sources keep old data."""
+    now, horizon = today.isoformat(), (today + dt.timedelta(days=DAYS_AHEAD)).isoformat()
+    kept = [e for e in old if e.get("source") in failed]
+    events = []
+    for event in [dict(e, source="curated") for e in curated] + scraped + kept:
+        duplicate = any(same(event, e) for e in events)
+        if not duplicate and event["end"] >= now and (event["start"] <= horizon or event["major"]):
+            events.append(event)
+    seen = {key(e): e.get("firstSeen") for e in old}
+    had_curated = any(e.get("source") == "curated" for e in old)
+    had_scraped = any(e.get("source") != "curated" for e in old)
+    for event in events:
+        baseline = had_curated if event["source"] == "curated" else had_scraped
+        event["firstSeen"] = seen.get(key(event), now if baseline else None)
+    return sorted(events, key=lambda e: (e["start"], e["time"], e["title"]))
+
+
+def main():
+    offline = "--offline" in sys.argv
+    today = dt.datetime.now(TZ).date()
+    previous = load("events.json", {"events": [], "sources": []})
+
+    if "--health" in sys.argv:
+        if not any(s["count"] for s in previous.get("sources", [])):
+            print("::error::No source returned any events. Check sources.json.")
+            sys.exit(1)
+        return
+
+    jobs = []
+    if not offline:
+        for source in load("sources.json", []):
+            jobs.append((source["name"], lambda s=source: read_source(s, today)))
+        if os.environ.get("TICKETMASTER_KEY"):
+            jobs.append(("Ticketmaster", lambda: ticketmaster(os.environ["TICKETMASTER_KEY"], today)))
+
+    scraped, report, failed = [], [], set()
+    for name, job in jobs:
+        try:
+            found, note = job(), ""
+        except Exception as err:  # one broken site must not stop the others
+            found, note = [], type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
+        if not found:
+            failed.add(name)
+            print(f"::warning::{name}: no events. {note}")
+        print(f"{name}: {len(found)} events")
+        raw = [event.pop("raw", None) for event in found]
+        entry = dict(name=name, count=len(found), note=note)
+        if found and raw[0] and not any(event["venue"] for event in found):
+            entry["sample"] = json.dumps(raw[0], ensure_ascii=False)[:900]
+        scraped += found
+        report.append(entry)
+
+    events = merge(load("curated.json", []), scraped, previous["events"], failed, today)
+    with open(os.path.join(HERE, "events.json"), "w", encoding="utf-8") as f:
+        json.dump(dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"),
+                       sources=report, events=events), f, ensure_ascii=False, indent=1)
+    print(f"Wrote {len(events)} events")
+
+
+def read_source(source, today):
+    if source.get("format") == "infranode":
+        return infranode(fetch_allowed(source["url"]), source)
+    return [event for url in page_urls(source["url"], today)
+            for event in parse_page(fetch_allowed(url), source, url)]
+
+
+def fetch_allowed(url):
+    if not allowed(url):
+        raise PermissionError("blocked by robots.txt")
+    return fetch(url)
+
+
+if __name__ == "__main__":
+    main()
