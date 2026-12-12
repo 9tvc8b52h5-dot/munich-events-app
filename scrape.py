@@ -84,7 +84,29 @@ def when(value):
     return stamp.date().isoformat(), "" if clock == "00:00" else clock
 
 
-def normalize(node, source, page_url):
+def index(node, places):
+    """Collect named nodes by @id, so that {"@id": ...} references can be followed."""
+    if isinstance(node, list):
+        for item in node:
+            index(item, places)
+    elif isinstance(node, dict):
+        if node.get("@id") and node.get("name"):
+            places[node["@id"]] = node
+        for value in node.values():
+            index(value, places)
+
+
+def resolve(place, places):
+    if not isinstance(place, dict) or place.get("name") or not place.get("@id"):
+        return place
+    ref = str(place["@id"])
+    if ref in places:
+        return places[ref]
+    slug = re.search(r"/locations/([^/#?]+?)(?:\.html)?(?:#.*)?$", ref)
+    return dict(place, name=slug.group(1).replace("-", " ").title()) if slug else place
+
+
+def normalize(node, source, page_url, places):
     title = unescape(str(node.get("name") or "")).strip()
     start = when(node.get("startDate"))
     if not title or not start or "Cancelled" in str(node.get("eventStatus")):
@@ -93,6 +115,7 @@ def normalize(node, source, page_url):
     place = node.get("location")
     if isinstance(place, list):
         place = place[0] if place else None
+    place = resolve(place, places)
     venue, city = "", ""
     if isinstance(place, dict):
         venue = unescape(str(place.get("name") or "")).strip()
@@ -113,14 +136,14 @@ def normalize(node, source, page_url):
 
 
 def parse_page(html, source, page_url):
-    found = []
+    blocks, places = [], {}
     for block in LD_JSON.findall(html):
         try:
-            data = json.loads(block.strip(), strict=False)
+            blocks.append(json.loads(block.strip(), strict=False))
         except ValueError:
             continue
-        found += filter(None, (normalize(n, source, page_url) for n in walk(data)))
-    return found
+    index(blocks, places)
+    return list(filter(None, (normalize(n, source, page_url, places) for n in walk(blocks))))
 
 
 def infranode(text, source):
@@ -143,7 +166,7 @@ def infranode(text, source):
     found, first = [], None
     for item in records(data):
         first = first or item
-        licence = str(item.get("license") or "")
+        licence = str(item.get("license_raw") or item.get("license") or "")
         start = when(next(item[k] for k in starts if item.get(k)))
         if "cc" not in licence.lower() or not start:
             continue
@@ -213,11 +236,9 @@ def merge(curated, scraped, old, failed, today):
         if not duplicate and event["end"] >= now and (event["start"] <= horizon or event["major"]):
             events.append(event)
     seen = {key(e): e.get("firstSeen") for e in old}
-    had_curated = any(e.get("source") == "curated" for e in old)
-    had_scraped = any(e.get("source") != "curated" for e in old)
+    known = {e.get("source") for e in old}  # a source's first run is not "new"
     for event in events:
-        baseline = had_curated if event["source"] == "curated" else had_scraped
-        event["firstSeen"] = seen.get(key(event), now if baseline else None)
+        event["firstSeen"] = seen.get(key(event), now if event["source"] in known else None)
     return sorted(events, key=lambda e: (e["start"], e["time"], e["title"]))
 
 
