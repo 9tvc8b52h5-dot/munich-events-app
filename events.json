@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-12T11:14+01:00",
+ "updated": "2026-12-12T12:12+01:00",
  "sources": [
   {
    "name": "Open data (infranode)",
@@ -105,18 +105,6 @@
    "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
    "major": false,
    "source": "curated",
-   "firstSeen": null
-  },
-  {
-   "title": "Nymphenburg Klassik",
-   "start": "2026-12-12",
-   "end": "2026-12-12",
-   "time": "11:30",
-   "venue": "Johannissaal auf Schloss Nymphenburg",
-   "category": "Event",
-   "url": "https://www.eventfinder.de/veranstaltung/3218532/nymphenburg-klassik-in-muenchen-am-2026-12-12-um-11-30-uhr/",
-   "major": false,
-   "source": "Eventfinder",
    "firstSeen": null
   },
   {
@@ -259,6 +247,18 @@
    "venue": "Café Don Bosco",
    "category": "Event",
    "url": "https://www.eventfinder.de/veranstaltung/3393543/christian-deussen-in-muenchen-am-2026-12-12-um-19-00-uhr/",
+   "major": false,
+   "source": "Eventfinder",
+   "firstSeen": "2026-12-12"
+  },
+  {
+   "title": "Kaizoku Anniversary XII",
+   "start": "2026-12-12",
+   "end": "2026-12-12",
+   "time": "19:00",
+   "venue": "Feierwerk / Kranhalle",
+   "category": "Event",
+   "url": "https://www.eventfinder.de/veranstaltung/3413987/kaizoku-anniversary-xii-in-muenchen-am-2026-12-12-um-19-00-uhr/",
    "major": false,
    "source": "Eventfinder",
    "firstSeen": "2026-12-12"
