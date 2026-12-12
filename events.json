@@ -1,15 +1,16 @@
 {
- "updated": "2026-12-12T11:00+01:00",
+ "updated": "2026-12-12T11:04+01:00",
  "sources": [
   {
    "name": "Open data (infranode)",
    "count": 0,
-   "note": ""
+   "note": "ValueError: no usable records: {\"name\": \"Lilly Lulay. Artificial Archives: From Hand-Tinted Photographs to AI-Generated Images\", \"title\": \"Lilly Lulay. Artificial Archives: From Hand-Tinted Photographs to AI-Generated Images\", \"date_from\": \"2027-01-07T00:00:00+01:00\", \"date_to\": \"2027-02-08T00:00:00+01:00\", \"location\": \"Haus der Kunst\", \"lat\": 48.144731, \"lon\": 11.585105, \"license_raw\": \"CC-BY\"}"
   },
   {
    "name": "IN München concerts",
    "count": 115,
-   "note": ""
+   "note": "",
+   "sample": "{\"@type\": \"MusicEvent\", \"@id\": \"https://www.in-muenchen.de/events/tommy-emmanuel.html#musicevent\", \"name\": \"Tommy Emmanuel\", \"url\": \"https://www.in-muenchen.de/events/tommy-emmanuel.html\", \"startDate\": \"2027-05-03T20:00:00+02:00\", \"endDate\": \"2027-05-03T23:00:00+02:00\", \"location\": {\"@id\": \"https://www.in-muenchen.de/locations/gasteig-hp8-isarphilharmonie.html#place\"}, \"image\": \"https://www.in-muenchen.de/cdn-cgi/imagedelivery/SDGbYXQ9uWAcbbiCc0hd-g/evt-870487ac5e9c7712b8abac614849f65b194a4fc3d61960baeefd2d717f2d90fe/postxlarge\", \"offers\": {\"@type\": \"Offer\", \"url\": \"https://www.muenchenticket.de/event/tommy-emmanuel-37293/445467?campaign=3039\", \"availability\": \"https://schema.org/InStock\", \"price\": 49.3, \"priceCurrency\": \"EUR\", \"validFrom\": \"2026-03-29T20:25:00+02:00\"}, \"eventStatus\": \"https://schema.org/EventScheduled\", \"performer\": {\"@type\": \"Person\", \"name\": \"Tommy Emmanuel\"}}"
   },
   {
    "name": "IN München Olympiahalle",
@@ -19,12 +20,8 @@
   {
    "name": "Eventfinder",
    "count": 25,
-   "note": ""
-  },
-  {
-   "name": "scene.de",
-   "count": 0,
-   "note": ""
+   "note": "",
+   "sample": "{\"@type\": \"Event\", \"@id\": \"https://www.eventfinder.de/veranstaltung/3218532/#event\", \"url\": \"https://www.eventfinder.de/veranstaltung/3218532/nymphenburg-klassik-in-muenchen-am-2026-12-12-um-11-30-uhr/\", \"eventStatus\": \"https://schema.org/EventScheduled\", \"inLanguage\": \"de-DE\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"name\": \"Nymphenburg Klassik\", \"description\": \"Herzlich willkommen zu einem ganz besonderen musikalischen Erlebnis auf Schloss Nymphenburg. Der Johannissaal öffnet seine Türen für Sie, um die schönsten Werke der klassischen Klavierliteratur neu zum Leben zu erwecken. Es musizieren für Sie international renommierte junge Meisterpianisten und P...\", \"startDate\": \"2026-12-12T11:30:00+01:00\", \"image\": [\"https://www.eventfinder.de/bilder/to_images/nymphenburg-klassik-tickets_466364_4208447_222x222.jpg\"], \"location\": {\"@id\": \"https://www.eventfinder"
   }
  ],
  "events": [
@@ -110,42 +107,6 @@
    "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
    "major": false,
    "source": "curated",
-   "firstSeen": null
-  },
-  {
-   "title": "Malen & Zeichnen für Kinder 6–13 J.",
-   "start": "2026-12-12",
-   "end": "2026-12-12",
-   "time": "11:00",
-   "venue": "",
-   "category": "Event",
-   "url": "https://www.eventfinder.de/veranstaltung/3466735/malen-zeichnen-fuer-kinder-6-13-j-in-muenchen-am-2026-12-12-um-11-00-uhr/",
-   "major": false,
-   "source": "Eventfinder",
-   "firstSeen": null
-  },
-  {
-   "title": "Tageskurs - Malerei | CoArt UG",
-   "start": "2026-12-12",
-   "end": "2026-12-12",
-   "time": "11:00",
-   "venue": "",
-   "category": "Event",
-   "url": "https://www.eventfinder.de/veranstaltung/3384701/tageskurs-in-muenchen-am-2026-12-12-um-11-00-uhr/",
-   "major": false,
-   "source": "Eventfinder",
-   "firstSeen": null
-  },
-  {
-   "title": "Tageskurs Malerei - Acryl, Aquarell & Öl",
-   "start": "2026-12-12",
-   "end": "2026-12-12",
-   "time": "11:00",
-   "venue": "",
-   "category": "Event",
-   "url": "https://www.eventfinder.de/veranstaltung/3466778/tageskurs-malerei-in-muenchen-am-2026-12-12-um-11-00-uhr/",
-   "major": false,
-   "source": "Eventfinder",
    "firstSeen": null
   },
   {
@@ -293,6 +254,42 @@
    "firstSeen": null
   },
   {
+   "title": "Christian Deussen - Weihnachtskonzert",
+   "start": "2026-12-12",
+   "end": "2026-12-12",
+   "time": "19:00",
+   "venue": "",
+   "category": "Event",
+   "url": "https://www.eventfinder.de/veranstaltung/3393543/christian-deussen-in-muenchen-am-2026-12-12-um-19-00-uhr/",
+   "major": false,
+   "source": "Eventfinder",
+   "firstSeen": "2026-12-12"
+  },
+  {
+   "title": "Licht in dunkler Zeit - Weihnachtskonzert des Münchner Brahms-Chores",
+   "start": "2026-12-12",
+   "end": "2026-12-12",
+   "time": "19:00",
+   "venue": "",
+   "category": "Event",
+   "url": "https://www.eventfinder.de/veranstaltung/3412539/licht-in-dunkler-zeit-in-muenchen-am-2026-12-12-um-19-00-uhr/",
+   "major": false,
+   "source": "Eventfinder",
+   "firstSeen": "2026-12-12"
+  },
+  {
+   "title": "Musik & Lesung - Samuel Harfst & Jannik M.",
+   "start": "2026-12-12",
+   "end": "2026-12-12",
+   "time": "19:00",
+   "venue": "",
+   "category": "Event",
+   "url": "https://www.eventfinder.de/veranstaltung/3382367/musik-lesung-in-muenchen-am-2026-12-12-um-19-00-uhr/",
+   "major": false,
+   "source": "Eventfinder",
+   "firstSeen": "2026-12-12"
+  },
+  {
    "title": "Whisky Tasting München - Six Blends - The Master Blender’s Choice",
    "start": "2026-12-12",
    "end": "2026-12-12",
@@ -393,23 +390,11 @@
    "start": "2026-12-15",
    "end": "2026-12-15",
    "time": "20:00",
-   "venue": "",
+   "venue": "Olympiahalle",
    "category": "Theatre",
    "url": "https://www.in-muenchen.de/events/michael-tsokos-phanomen-forensik-faszination-rechtsmedizin-20.html",
    "major": false,
    "source": "IN München Olympiahalle",
-   "firstSeen": null
-  },
-  {
-   "title": "Michael Tsokos: Phänomen Forensik - True Crime und Rechtsmedizin live",
-   "start": "2026-12-15",
-   "end": "2026-12-15",
-   "time": "20:00",
-   "venue": "",
-   "category": "Event",
-   "url": "https://www.eventfinder.de/veranstaltung/3012705/michael-tsokos-phaenomen-forensik-in-muenchen-am-2026-12-15-um-20-00-uhr/",
-   "major": false,
-   "source": "Eventfinder",
    "firstSeen": null
   },
   {
