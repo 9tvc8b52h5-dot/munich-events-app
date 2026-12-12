@@ -1,16 +1,15 @@
 {
- "updated": "2026-12-12T11:04+01:00",
+ "updated": "2026-12-12T11:12+01:00",
  "sources": [
   {
    "name": "Open data (infranode)",
-   "count": 0,
-   "note": "ValueError: no usable records: {\"name\": \"Lilly Lulay. Artificial Archives: From Hand-Tinted Photographs to AI-Generated Images\", \"title\": \"Lilly Lulay. Artificial Archives: From Hand-Tinted Photographs to AI-Generated Images\", \"date_from\": \"2027-01-07T00:00:00+01:00\", \"date_to\": \"2027-02-08T00:00:00+01:00\", \"location\": \"Haus der Kunst\", \"lat\": 48.144731, \"lon\": 11.585105, \"license_raw\": \"CC-BY\"}"
+   "count": 58,
+   "note": ""
   },
   {
    "name": "IN München concerts",
-   "count": 115,
-   "note": "",
-   "sample": "{\"@type\": \"MusicEvent\", \"@id\": \"https://www.in-muenchen.de/events/tommy-emmanuel.html#musicevent\", \"name\": \"Tommy Emmanuel\", \"url\": \"https://www.in-muenchen.de/events/tommy-emmanuel.html\", \"startDate\": \"2027-05-03T20:00:00+02:00\", \"endDate\": \"2027-05-03T23:00:00+02:00\", \"location\": {\"@id\": \"https://www.in-muenchen.de/locations/gasteig-hp8-isarphilharmonie.html#place\"}, \"image\": \"https://www.in-muenchen.de/cdn-cgi/imagedelivery/SDGbYXQ9uWAcbbiCc0hd-g/evt-870487ac5e9c7712b8abac614849f65b194a4fc3d61960baeefd2d717f2d90fe/postxlarge\", \"offers\": {\"@type\": \"Offer\", \"url\": \"https://www.muenchenticket.de/event/tommy-emmanuel-37293/445467?campaign=3039\", \"availability\": \"https://schema.org/InStock\", \"price\": 49.3, \"priceCurrency\": \"EUR\", \"validFrom\": \"2026-03-29T20:25:00+02:00\"}, \"eventStatus\": \"https://schema.org/EventScheduled\", \"performer\": {\"@type\": \"Person\", \"name\": \"Tommy Emmanuel\"}}"
+   "count": 109,
+   "note": ""
   },
   {
    "name": "IN München Olympiahalle",
@@ -19,12 +18,24 @@
   },
   {
    "name": "Eventfinder",
-   "count": 25,
-   "note": "",
-   "sample": "{\"@type\": \"Event\", \"@id\": \"https://www.eventfinder.de/veranstaltung/3218532/#event\", \"url\": \"https://www.eventfinder.de/veranstaltung/3218532/nymphenburg-klassik-in-muenchen-am-2026-12-12-um-11-30-uhr/\", \"eventStatus\": \"https://schema.org/EventScheduled\", \"inLanguage\": \"de-DE\", \"eventAttendanceMode\": \"https://schema.org/OfflineEventAttendanceMode\", \"name\": \"Nymphenburg Klassik\", \"description\": \"Herzlich willkommen zu einem ganz besonderen musikalischen Erlebnis auf Schloss Nymphenburg. Der Johannissaal öffnet seine Türen für Sie, um die schönsten Werke der klassischen Klavierliteratur neu zum Leben zu erwecken. Es musizieren für Sie international renommierte junge Meisterpianisten und P...\", \"startDate\": \"2026-12-12T11:30:00+01:00\", \"image\": [\"https://www.eventfinder.de/bilder/to_images/nymphenburg-klassik-tickets_466364_4208447_222x222.jpg\"], \"location\": {\"@id\": \"https://www.eventfinder"
+   "count": 0,
+   "note": "TimeoutError: The read operation timed out"
   }
  ],
  "events": [
+  {
+   "title": "SINNE - Zur Kulturgeschichte unserer Wahrnehmung",
+   "start": "2026-06-21",
+   "end": "2027-02-28",
+   "time": "14:00",
+   "venue": "Bezirksmuseum Dachau",
+   "category": "Event",
+   "url": "",
+   "major": false,
+   "source": "Open data (infranode)",
+   "credit": "destination.one, CC-BY",
+   "firstSeen": null
+  },
   {
    "title": "Stonehenge exhibition",
    "start": "2026-09-18",
@@ -186,7 +197,7 @@
    "start": "2026-12-12",
    "end": "2026-12-12",
    "time": "18:00",
-   "venue": "",
+   "venue": "Bergson Elektra Tonquartier",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/jazzrausch-bigband-am-weihnachtsabend.html",
    "major": false,
@@ -306,7 +317,7 @@
    "start": "2026-12-12",
    "end": "2026-12-12",
    "time": "19:30",
-   "venue": "",
+   "venue": "Kulturzentrum Trudering",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/michael-koch.html",
    "major": false,
@@ -330,7 +341,7 @@
    "start": "2026-12-12",
    "end": "2026-12-12",
    "time": "20:00",
-   "venue": "",
+   "venue": "Strom",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/mambo-kurt.html",
    "major": false,
@@ -354,7 +365,7 @@
    "start": "2026-12-12",
    "end": "2026-12-12",
    "time": "20:00",
-   "venue": "",
+   "venue": "Alte Kongresshalle",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/vokal-total-maybebop.html",
    "major": false,
@@ -371,6 +382,19 @@
    "url": "https://www.munich.travel/en/topics/event-calendar/munich-events-december-things-to-do",
    "major": false,
    "source": "curated",
+   "firstSeen": null
+  },
+  {
+   "title": "Themenführung Ansichten & Aussichten",
+   "start": "2026-12-13",
+   "end": "2026-12-13",
+   "time": "14:00",
+   "venue": "Gemäldegalerie Dachau",
+   "category": "Event",
+   "url": "",
+   "major": false,
+   "source": "Open data (infranode)",
+   "credit": "destination.one, CC-BY",
    "firstSeen": null
   },
   {
@@ -402,7 +426,7 @@
    "start": "2026-12-15",
    "end": "2026-12-15",
    "time": "20:00",
-   "venue": "",
+   "venue": "Prinzregententheater",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/tom-gaebel-his-orchestra.html",
    "major": false,
@@ -414,7 +438,7 @@
    "start": "2026-12-15",
    "end": "2026-12-15",
    "time": "20:30",
-   "venue": "",
+   "venue": "Gasteig HP8 - Isarphilharmonie",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/gregory-porter-orchestra.html",
    "major": false,
@@ -438,7 +462,7 @@
    "start": "2026-12-16",
    "end": "2026-12-16",
    "time": "20:00",
-   "venue": "",
+   "venue": "Milla",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/milla-song-slam.html",
    "major": false,
@@ -498,7 +522,7 @@
    "start": "2026-12-17",
    "end": "2026-12-17",
    "time": "20:00",
-   "venue": "",
+   "venue": "Cafe Bar Mellow",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/hansi-schneider-ukulele-circus-cafe-bar-mellow.html",
    "major": false,
@@ -534,7 +558,7 @@
    "start": "2026-12-17",
    "end": "2026-12-17",
    "time": "20:00",
-   "venue": "",
+   "venue": "Galli Theater",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/from-new-orleans-to-brasil-and-beyond.html",
    "major": false,
@@ -570,7 +594,7 @@
    "start": "2026-12-18",
    "end": "2026-12-18",
    "time": "19:30",
-   "venue": "",
+   "venue": "Zenith",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/azet.html",
    "major": false,
@@ -594,7 +618,7 @@
    "start": "2026-12-19",
    "end": "2026-12-19",
    "time": "17:00",
-   "venue": "",
+   "venue": "Deutsches Theater Silbersaal",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/merry-jazzmas-swingende-weihnachtsmusik.html",
    "major": false,
@@ -606,7 +630,7 @@
    "start": "2026-12-20",
    "end": "2026-12-20",
    "time": "19:30",
-   "venue": "",
+   "venue": "Lustspielhaus",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/axel-zwingenberger-lustspielhaus.html",
    "major": false,
@@ -630,7 +654,7 @@
    "start": "2026-12-22",
    "end": "2026-12-22",
    "time": "20:00",
-   "venue": "",
+   "venue": "Alte Kongresshalle",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/jimmy-kelly.html",
    "major": false,
@@ -654,7 +678,7 @@
    "start": "2026-12-24",
    "end": "2026-12-24",
    "time": "14:00",
-   "venue": "",
+   "venue": "Gasteig HP8 - Isarphilharmonie",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/weihnachten-im-gasteig.html",
    "major": false,
@@ -662,11 +686,37 @@
    "firstSeen": null
   },
   {
+   "title": "Führung durch die Ausstellung Kunst baucht Luft!",
+   "start": "2026-12-26",
+   "end": "2026-12-26",
+   "time": "14:00",
+   "venue": "Gemäldegalerie Dachau",
+   "category": "Event",
+   "url": "",
+   "major": false,
+   "source": "Open data (infranode)",
+   "credit": "destination.one, CC-BY",
+   "firstSeen": null
+  },
+  {
+   "title": "Führung in der Sonderausstellung SINNE - Zur Kulturgeschichte unserer Wahrnehmung",
+   "start": "2026-12-26",
+   "end": "2026-12-26",
+   "time": "14:00",
+   "venue": "Bezirksmuseum Dachau",
+   "category": "Event",
+   "url": "",
+   "major": false,
+   "source": "Open data (infranode)",
+   "credit": "destination.one, CC-BY",
+   "firstSeen": null
+  },
+  {
    "title": "Fall of Man",
    "start": "2026-12-26",
    "end": "2026-12-26",
    "time": "16:30",
-   "venue": "",
+   "venue": "Backstage Halle",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/fall-of-man.html",
    "major": false,
@@ -678,7 +728,7 @@
    "start": "2026-12-26",
    "end": "2026-12-26",
    "time": "20:00",
-   "venue": "",
+   "venue": "Milla",
    "category": "Concert",
    "url": "https://www.in-muenchen.de/events/bluekilla.html",
    "major": false,
@@ -734,6 +784,19 @@
    "firstSeen": null
   },
   {
+   "title": "Fanclubfahrt FC Bayern München - FC Augsburg",
+   "start": "2027-02-20",
+   "end": "2027-02-21",
+   "time": "15:30",
+   "venue": "Allianz Arena München",
+   "category": "Event",
+   "url": "",
+   "major": true,
+   "source": "Open data (infranode)",
+   "credit": "destination.one, CC0",
+   "firstSeen": null
+  },
+  {
    "title": "Strong beer festival",
    "start": "2027-02-26",
    "end": "2027-03-21",
@@ -755,6 +818,19 @@
    "url": "https://muc-blog.com/veranstaltungen-muenchen-2027/",
    "major": true,
    "source": "curated",
+   "firstSeen": null
+  },
+  {
+   "title": "Fanclubfahrt FC Bayern München - Hamburger SV",
+   "start": "2027-04-03",
+   "end": "2027-04-04",
+   "time": "15:30",
+   "venue": "Allianz Arena München",
+   "category": "Event",
+   "url": "",
+   "major": true,
+   "source": "Open data (infranode)",
+   "credit": "destination.one, CC0",
    "firstSeen": null
   },
   {
