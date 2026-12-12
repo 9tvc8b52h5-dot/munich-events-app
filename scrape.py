@@ -6,6 +6,7 @@ embed for search engines, and skips pages that robots.txt disallows.
 """
 import datetime as dt
 import json
+import math
 import os
 import re
 import sys
@@ -21,6 +22,8 @@ TZ = ZoneInfo("Europe/Berlin")
 UA = "munich-events/1.0 (personal event calendar)"
 DAYS_AHEAD = 14
 BIG_VENUES = ("allianz arena", "olympiastadion", "theresienwiese", "messe münchen")
+SKIP_TITLES = ("fanclubfahrt",)  # fan-club bus trips, not events in town
+RADIUS_KM = 14  # around Marienplatz; leaves out Dachau and other towns
 MONTHS = ["januar", "februar", "maerz", "april", "mai", "juni", "juli",
           "august", "september", "oktober", "november", "dezember"]
 CATEGORIES = {"MusicEvent": "Concert", "SportsEvent": "Sport", "Festival": "Festival",
@@ -39,9 +42,14 @@ def load(name, default):
 
 def fetch(url):
     request = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "de,en"})
-    with urllib.request.urlopen(request, timeout=30) as response:
-        charset = response.headers.get_content_charset() or "utf-8"
-        return response.read(5_000_000).decode(charset, "replace")
+    for attempt in (1, 2):
+        try:
+            with urllib.request.urlopen(request, timeout=60) as response:
+                charset = response.headers.get_content_charset() or "utf-8"
+                return response.read(5_000_000).decode(charset, "replace")
+        except TimeoutError:  # slow sites get one more try
+            if attempt == 2:
+                raise
 
 
 def allowed(url):
@@ -170,6 +178,9 @@ def infranode(text, source):
         start = when(next(item[k] for k in starts if item.get(k)))
         if "cc" not in licence.lower() or not start:
             continue
+        lat, lon = item.get("lat"), item.get("lon")
+        if lat and lon and math.hypot((float(lat) - 48.137) * 111, (float(lon) - 11.575) * 74) > RADIUS_KM:
+            continue
         end = when(next((item[k] for k in ends if item.get(k)), "")) or start
         place = item.get("venue") or item.get("location") or ""
         venue = str(place.get("name") or "") if isinstance(place, dict) else str(place)
@@ -232,6 +243,8 @@ def merge(curated, scraped, old, failed, today):
     kept = [e for e in old if e.get("source") in failed]
     events = []
     for event in [dict(e, source="curated") for e in curated] + scraped + kept:
+        if any(word in event["title"].lower() for word in SKIP_TITLES):
+            continue
         duplicate = any(same(event, e) for e in events)
         if not duplicate and event["end"] >= now and (event["start"] <= horizon or event["major"]):
             events.append(event)

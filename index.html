@@ -11,6 +11,7 @@
 <meta name="theme-color" content="#20242b">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
 <style>
 :root { color-scheme: dark; --floor:#20242b; --steel:#2b3039; --steel2:#353b46; --chalk:#f1f3f5; --dim:#98a1ad; --blue:#4c9be8;
         --display: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif; }
@@ -20,6 +21,9 @@ body { margin:0 auto; max-width:560px; font-family:-apple-system,system-ui,sans-
        padding: calc(env(safe-area-inset-top) + 18px) 18px calc(100px + env(safe-area-inset-bottom)); }
 h1 { font:800 34px/1.1 var(--display); letter-spacing:-.02em; margin:6px 0 4px; }
 h2 { font:800 15px var(--display); color:var(--dim); margin:22px 0 8px; }
+.brand { display:flex; align-items:center; gap:12px; margin:6px 0 4px; }
+.brand img { width:52px; height:52px; border-radius:13px; }
+.brand h1 { margin:0; }
 .stamp { color:var(--dim); font-size:13px; margin:0 0 14px; }
 .chips { display:flex; flex-wrap:wrap; gap:8px; }
 .chips button { font:700 14px var(--display); color:var(--chalk); background:var(--steel); border:0; border-radius:99px; padding:8px 14px; }
@@ -36,7 +40,7 @@ nav button[aria-pressed="true"] { color:var(--chalk); border-top-color:var(--blu
 </style>
 </head>
 <body>
-<h1>Munich Events</h1>
+<div class="brand"><img src="icon.png" alt=""><h1>Munich Events</h1></div>
 <p class="stamp" id="stamp">Loading…</p>
 <div class="chips" id="chips"></div>
 <main id="list"></main>
