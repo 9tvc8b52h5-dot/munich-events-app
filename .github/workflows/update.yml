@@ -1,7 +1,10 @@
 name: Update events
 on:
   schedule:
-    - cron: '17 4 * * *'   # every day, 04:17 UTC (early morning in Munich)
+    # GitHub can delay or skip a scheduled run, so there are three chances a day.
+    - cron: '17 4 * * *'   # 04:17 UTC, early morning in Munich
+    - cron: '43 7 * * *'   # backup
+    - cron: '23 11 * * *'  # backup
   workflow_dispatch:
   push:
     branches: [main]
