@@ -10,11 +10,13 @@ import math
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 import urllib.robotparser
 from html import unescape
+from html.parser import HTMLParser
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -41,7 +43,8 @@ def load(name, default):
 
 
 def fetch(url):
-    request = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "de,en"})
+    request = urllib.request.Request(url, headers={
+        "User-Agent": UA, "Accept-Language": "de,en", "Accept": "text/html,application/json,*/*"})
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
@@ -233,6 +236,10 @@ def same(a, b):
     """True when two listings on one day describe the same event."""
     if a["start"] != b["start"]:
         return False
+    if a["time"] and a["time"] == b["time"] and a.get("venue") and a["venue"].lower() == b.get("venue", "").lower():
+        words = [set(w for w in re.findall(r"\w+", e["title"].lower()) if len(w) > 3) for e in (a, b)]
+        if words[0] & words[1]:
+            return True
     short, long = sorted((re.findall(r"\w+", a["title"].lower()), re.findall(r"\w+", b["title"].lower())), key=len)
     return long[:len(short)] == short or (a["time"] == b["time"] and len(short) >= 3 and long[:3] == short[:3])
 
@@ -300,7 +307,95 @@ def main():
     print(f"Wrote {len(events)} events")
 
 
+class Listing(HTMLParser):
+    """Events marked up with schema.org microdata (itemtype / itemprop)."""
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+    SESSION = re.compile(r"(\d\d)\.(\d\d)\.(\d{4}) - (\d\d:\d\d)(?::\d\d)?")
+
+    def __init__(self):
+        super().__init__()
+        self.items, self.item, self.stack = [], None, []
+
+    def handle_starttag(self, tag, attrs):
+        attrs, field = dict(attrs), None
+        if (attrs.get("itemtype") or "").endswith("schema.org/Event"):
+            self.item = {"sessions": [], "name": "", "location": ""}
+            self.items.append(self.item)
+            field = "item"
+        elif self.item is not None:
+            prop = attrs.get("itemprop")
+            if prop in ("startDate", "endDate"):
+                self.item[prop] = (attrs.get("datetime") or "")[:10]
+            elif prop == "url":
+                self.item["url"] = attrs.get("href") or ""
+            elif prop in ("name", "location"):
+                field = prop
+            stamp = self.SESSION.fullmatch(attrs.get("datetime") or "")
+            if stamp:  # local date and time of this particular day
+                day, month, year, clock = stamp.groups()
+                self.item["sessions"].append((f"{year}-{month}-{day}", clock))
+        if tag not in self.VOID:
+            self.stack.append((tag, field))
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack) - 1, -1, -1):
+            if self.stack[i][0] == tag:
+                if any(field == "item" for _, field in self.stack[i:]):
+                    self.item = None
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        if self.item is not None:
+            for _, field in self.stack:
+                if field in ("name", "location"):
+                    self.item[field] += data
+
+
+def microdata(html, source, page_url):
+    listing = Listing()
+    listing.feed(html)
+    found = []
+    for item in listing.items:
+        title = " ".join(item["name"].split())
+        first, last = item.get("startDate", ""), item.get("endDate", "")
+        day, clock = item["sessions"][0] if item["sessions"] else (first, "")
+        if not title or not when(day):
+            continue
+        start = end = day
+        # Festivals are listed once per day, so show the whole run as one entry.
+        if source.get("whole_run") and when(first) and when(last) and first < last:
+            if (dt.date.fromisoformat(last) - dt.date.fromisoformat(first)).days <= 31:
+                start, end, clock = first, last, ""
+        venue = " ".join(item["location"].split())
+        found.append(dict(title=title, start=start, end=end, time="" if clock == "00:00" else clock,
+                          venue=venue, category=source["category"],
+                          url=urllib.parse.urljoin(page_url, item.get("url") or page_url),
+                          major=any(v in venue.lower() for v in BIG_VENUES), source=source["name"]))
+    return found
+
+
+def read_pages(source, today):
+    """Follow ?page=N until the listing passes the 14-day window."""
+    horizon = (today + dt.timedelta(days=DAYS_AHEAD)).isoformat()
+    found, seen = [], set()
+    for number in range(source.get("pages", 1)):
+        url = source["url"] + (f"?page={number}" if number else "")
+        page = microdata(fetch_allowed(url), source, url)
+        fresh = [e for e in page if (e["title"], e["start"], e["time"], e["venue"]) not in seen]
+        if not fresh:
+            break
+        seen.update((e["title"], e["start"], e["time"], e["venue"]) for e in fresh)
+        found += fresh
+        if max(e["start"] for e in fresh) > horizon:
+            break
+        time.sleep(2)  # be gentle with the site
+    return found
+
+
 def read_source(source, today):
+    if source.get("format") == "microdata":
+        return read_pages(source, today)
     if source.get("format") == "infranode":
         return infranode(fetch_allowed(source["url"]), source)
     return [event for url in page_urls(source["url"], today)
