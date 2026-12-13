@@ -268,7 +268,10 @@ def main():
 
     jobs = []
     if not offline:
+        locked = os.environ.get("APP_PASSWORD", "").strip()
         for source in load("sources.json", []):
+            if source.get("private") and not locked:
+                continue  # for personal use only: never fetched while the site is open
             jobs.append((source["name"], lambda s=source: read_source(s, today)))
         if os.environ.get("TICKETMASTER_KEY"):
             jobs.append(("Ticketmaster", lambda: ticketmaster(os.environ["TICKETMASTER_KEY"], today)))

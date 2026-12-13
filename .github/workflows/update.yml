@@ -17,18 +17,36 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Open the saved event list
+        run: node lock.mjs open
+        env:
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
       - name: Fetch events
         run: python3 scrape.py
         env:
           TICKETMASTER_KEY: ${{ secrets.TICKETMASTER_KEY }}
-      - name: Save events.json
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+      - name: Save the event list
+        env:
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add events.json
+          if [ -n "$APP_PASSWORD" ]; then
+            node lock.mjs seal
+            git rm -q --cached --ignore-unmatch events.json
+            git add events.locked.json
+          else
+            git rm -q --cached --ignore-unmatch events.locked.json
+            git add events.json
+          fi
           git diff --cached --quiet || { git commit -m "Update events" && git push; }
       - name: Collect site files
-        run: mkdir _site && cp index.html manifest.json sw.js icon.png events.json _site/
+        env:
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
+        run: |
+          mkdir _site && cp index.html manifest.json sw.js icon.png _site/
+          if [ -n "$APP_PASSWORD" ]; then cp events.locked.json _site/events.json; else cp events.json _site/; fi
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

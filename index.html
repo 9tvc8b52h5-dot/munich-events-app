@@ -43,11 +43,21 @@ nav { z-index:4; position:fixed; left:0; right:0; bottom:0; display:flex; paddin
       background:rgba(32,36,43,.92); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border-top:1px solid rgba(255,255,255,.08); }
 nav button { flex:1; background:none; border:0; border-top:3px solid transparent; padding:16px 0 14px; font:700 16px var(--display); color:var(--dim); }
 nav button[aria-pressed="true"] { color:var(--chalk); border-top-color:var(--blue); }
+nav[hidden] { display:none; }
+#lock:not([hidden]) { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
+#lock input { flex:1; min-width:0; font:600 17px var(--display); color:var(--chalk); background:var(--steel); border:2px solid var(--steel2); border-radius:14px; padding:12px 14px; }
+#lock button { font:700 17px var(--display); background:var(--blue); color:#0b1520; border:0; border-radius:14px; padding:12px 22px; }
+#wrong { flex-basis:100%; color:#ff8a7a; margin:0; font-size:14px; }
 </style>
 </head>
 <body>
 <div class="brand"><img src="icon.png" alt=""><h1>Munich Events</h1></div>
 <p class="stamp" id="stamp">Loading…</p>
+<form id="lock" hidden>
+  <input id="pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required>
+  <button>Open</button>
+  <p id="wrong" role="alert"></p>
+</form>
 <div class="chips" id="chips"></div>
 <main id="list"></main>
 <nav>
@@ -143,13 +153,57 @@ document.querySelectorAll('nav button').forEach(button => button.onclick = () =>
   scrollTo(0, 0);
 });
 
+function show(json) {
+  data = json;
+  $('lock').hidden = true;
+  document.querySelector('nav').hidden = false;
+  $('stamp').textContent = 'Updated ' + short(data.updated.slice(0, 10)) + ' · Munich time';
+  render();
+}
+
+// Password lock. The settings must match lock.mjs.
+const KEY = 'munich-key';
+const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+
+async function derive(password) {
+  const text = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', text.encode(password), 'PBKDF2', false, ['deriveBits']);
+  return new Uint8Array(await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', hash: 'SHA-256', salt: text.encode('munich-events'), iterations: 600000 }, base, 256));
+}
+
+async function decrypt(box, raw) {
+  const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(box.iv) }, key, bytes(box.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
+async function unlock(box) {
+  // This phone remembers the key, so the password is only asked once.
+  try {
+    const saved = localStorage.getItem(KEY);
+    if (saved) return show(await decrypt(box, bytes(saved)));
+  } catch (err) { /* no storage, or the password has changed */ }
+  $('stamp').textContent = 'Enter the password to see the events.';
+  document.querySelector('nav').hidden = true;
+  $('lock').hidden = false;
+  $('lock').onsubmit = async event => {
+    event.preventDefault();
+    $('wrong').textContent = '';
+    try {
+      const raw = await derive($('pass').value.trim());
+      const json = await decrypt(box, raw);
+      try { localStorage.setItem(KEY, btoa(String.fromCharCode(...raw))); } catch (err) { /* ask again next time */ }
+      show(json);
+    } catch (err) {
+      $('wrong').textContent = 'Wrong password. Try again.';
+    }
+  };
+}
+
 fetch('events.json', { cache: 'no-store' })
   .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
-  .then(json => {
-    data = json;
-    $('stamp').textContent = 'Updated ' + short(data.updated.slice(0, 10)) + ' · Munich time';
-    render();
-  })
+  .then(json => json.locked ? unlock(json) : show(json))
   .catch(() => { $('stamp').textContent = 'Could not load events. Check your connection and reload.'; });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

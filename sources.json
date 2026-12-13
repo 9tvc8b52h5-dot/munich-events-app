@@ -3,5 +3,9 @@
  {"name": "IN München concerts", "url": "https://www.in-muenchen.de/konzerte", "category": "Concert"},
  {"name": "IN München Olympiahalle", "url": "https://www.in-muenchen.de/locations/olympiahalle.html", "category": "Concert", "venue": "Olympiahalle"},
  {"name": "IN München SAP Garden", "url": "https://www.in-muenchen.de/locations/sap-garden.html", "category": "Sport", "venue": "SAP Garden"},
- {"name": "Eventfinder", "url": "https://www.eventfinder.de/muenchen/veranstaltungen/{month}/", "category": "Event"}
+ {"name": "Eventfinder", "url": "https://www.eventfinder.de/muenchen/veranstaltungen/{month}/", "category": "Event"},
+ {"name": "muenchen.de festivals", "url": "https://www.muenchen.de/veranstaltungen/event/feste-festivals", "category": "Festival", "private": true},
+ {"name": "muenchen.de concerts", "url": "https://www.muenchen.de/veranstaltungen/event/konzerte", "category": "Concert", "private": true},
+ {"name": "muenchen.de sport", "url": "https://www.muenchen.de/veranstaltungen/event/sport", "category": "Sport", "private": true},
+ {"name": "muenchen.de trade fairs", "url": "https://www.muenchen.de/veranstaltungen/event/messen", "category": "Trade fair", "private": true}
 ]
