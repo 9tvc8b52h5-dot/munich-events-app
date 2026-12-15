@@ -1,73 +1,42 @@
-"""Temporary: print the outline of cinema listing pages (text trimmed)."""
+"""Temporary: find where the showtimes sit inside the kinoprogramm.com page."""
+import json
 import re
-import urllib.parse
-from html.parser import HTMLParser
 
 import scrape
 
-BASE = "https://www.kinoprogramm.com"
+url = "https://www.kinoprogramm.com/kino/muenchen/mathaeser-filmpalast-54158"
+page = scrape.fetch(url)
 
+print("RESULT scripts:")
+for m in re.finditer(r"<script([^>]*)>(.*?)</script>", page, re.S):
+    attrs, body = m.group(1), m.group(2)
+    if len(body) > 2000 or "ld+json" in attrs or "__NEXT_DATA__" in attrs:
+        print("RESULT |", " ".join(attrs.split())[:80], "|", len(body), "bytes |", " ".join(body[:70].split()))
 
-class Outline(HTMLParser):
-    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+for m in re.finditer(r'<script[^>]*ld\+json[^>]*>(.*?)</script>', page, re.S):
+    try:
+        data = json.loads(m.group(1))
+    except ValueError as err:
+        print("RESULT ld+json unreadable", err)
+        continue
+    items = data if isinstance(data, list) else [data]
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        kind = item.get("@type")
+        print("RESULT ld+json", kind, "keys:", sorted(item)[:14])
+        for key in ("event", "events", "subEvent", "itemListElement", "containsPlace", "workPresented"):
+            if key in item:
+                sub = item[key]
+                print("RESULT   ", key, type(sub).__name__, len(sub) if hasattr(sub, "__len__") else "")
+                first = sub[0] if isinstance(sub, list) and sub else sub
+                if isinstance(first, dict):
+                    print("RESULT     first keys:", sorted(first)[:16])
+                    print("RESULT     first:", json.dumps(first, ensure_ascii=False)[:500])
 
-    def __init__(self):
-        super().__init__()
-        self.lines, self.depth, self.on = [], 0, False
-
-    def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        if self.on and len(self.lines) < 140 and tag not in ("script", "style", "svg", "path"):
-            cls = (a.get("class") or "")[:50]
-            extra = " ".join(f'{k}="{str(a[k])[:50]}"' for k in ("href", "datetime", "itemprop", "data-date", "data-time") if a.get(k))
-            self.lines.append(f"{'  ' * min(self.depth, 12)}<{tag} {cls} {extra}>")
-        if tag not in self.VOID:
-            self.depth += 1
-
-    def handle_endtag(self, tag):
-        self.depth = max(0, self.depth - 1)
-
-    def handle_data(self, data):
-        text = " ".join(data.split())
-        if self.on and text and len(self.lines) < 140:
-            self.lines.append(f"{'  ' * min(self.depth, 12)}\"{text[:40]}\"")
-        if "Heute" in text:
-            self.on = True
-
-
-def show(label, html):
-    print("RESULT", label, len(html), "bytes | microdata", html.count("itemtype"), "| ld+json", html.count("ld+json"))
-
-
-url = BASE + "/kino/muenchen/mathaeser-filmpalast-54158"
-print("RESULT robots allowed:", scrape.allowed(url), scrape.allowed(BASE + "/kino/muenchen/"))
-try:
-    robots = scrape.fetch(BASE + "/robots.txt")
-    for line in robots.splitlines()[:25]:
-        print("RESULT robots |", line[:100])
-except Exception as err:
-    print("RESULT robots error", type(err).__name__, getattr(err, "code", ""))
-
-try:
-    page = scrape.fetch(url)
-    show("mathaeser", page)
-    outline = Outline()
-    outline.feed(page)
-    for line in outline.lines:
-        print("RESULT |", line)
-except Exception as err:
-    print("RESULT mathaeser error", type(err).__name__, getattr(err, "code", ""))
-
-try:
-    index = scrape.fetch(BASE + "/kino/muenchen/")
-    show("munich index", index)
-    seen = {}
-    for href, inner in re.findall(r'<a[^>]+href="([^"]+)"[^>]*>(.*?)</a>', index, re.S):
-        name = " ".join(re.sub(r"<[^>]+>", " ", inner).split())
-        if re.fullmatch(r"/kino/muenchen/[a-z0-9-]+-\d+", urllib.parse.urlparse(href).path) and name:
-            seen[urllib.parse.urlparse(href).path] = name
-    print("RESULT cinemas", len(seen))
-    for path, name in list(seen.items())[:60]:
-        print("RESULT cinema |", path, "|", name[:40])
-except Exception as err:
-    print("RESULT index error", type(err).__name__, getattr(err, "code", ""))
+print("RESULT counts: ScreeningEvent", page.count("ScreeningEvent"), "| startDate", page.count("startDate"),
+      "| performances", page.count("performances"), "| showtimes", page.count("showtimes"), "| self.__next_f", page.count("self.__next_f"))
+times = [m.start() for m in re.finditer(r"\b[012]\d:[0-5]\d\b", page)]
+print("RESULT time-like strings", len(times))
+for pos in times[:2]:
+    print("RESULT around time |", " ".join(page[max(0, pos - 420):pos + 160].split()))
