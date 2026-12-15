@@ -48,6 +48,20 @@ nav[hidden] { display:none; }
 #lock input { flex:1; min-width:0; font:600 17px var(--display); color:var(--chalk); background:var(--steel); border:2px solid var(--steel2); border-radius:14px; padding:12px 14px; }
 #lock button { font:700 17px var(--display); background:var(--blue); color:#0b1520; border:0; border-radius:14px; padding:12px 22px; }
 #wrong { flex-basis:100%; color:#ff8a7a; margin:0; font-size:14px; }
+.chips + .chips { margin-top:8px; }
+.chips.scroll { flex-wrap:nowrap; overflow-x:auto; margin-inline:-18px; padding:0 18px 4px; scrollbar-width:none; }
+.chips.scroll::-webkit-scrollbar { display:none; }
+.chips.scroll button { flex:none; }
+.chips button.weekend:not([aria-pressed="true"]) { color:#ffc857; }
+nav button[hidden] { display:none; }
+.cine { background:var(--steel); border-radius:18px; padding:14px 16px; margin-bottom:8px; overflow-wrap:anywhere; }
+.cine .title { display:block; color:inherit; text-decoration:none; font:700 17px var(--display); }
+.where { margin-top:12px; font:800 14px var(--display); }
+.ver { color:var(--dim); font-size:12px; margin:6px 0 4px; }
+.ver.ov { color:#ffc857; }
+.times { display:flex; flex-wrap:wrap; gap:6px; }
+.times span { background:var(--steel2); border-radius:8px; padding:4px 9px; font:700 14px var(--display); font-variant-numeric:tabular-nums; }
+.times span.past { opacity:.35; }
 </style>
 </head>
 <body>
@@ -59,13 +73,16 @@ nav[hidden] { display:none; }
   <p id="wrong" role="alert"></p>
 </form>
 <div class="chips" id="chips"></div>
+<div class="chips" id="chips2"></div>
+<div class="chips" id="chips3"></div>
 <main id="list"></main>
 <nav>
   <button data-view="soon" aria-pressed="true">Next 14 days</button>
   <button data-view="major" aria-pressed="false">Major events</button>
+  <button data-view="cinema" aria-pressed="false" hidden>Cinema</button>
 </nav>
 <script>
-let data = { events: [] }, view = 'soon', category = 'All';
+let data = { events: [] }, view = 'soon', category = 'All', cinemaDay = '', theater = 'All', language = 'All';
 const $ = id => document.getElementById(id);
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
 const plus = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
@@ -119,7 +136,77 @@ function inView() {
   return view === 'major' ? current.filter(e => e.major) : current.filter(e => e.start <= plus(today, 13));
 }
 
+const clock = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
+const isOriginal = label => /original|\bov\b|omu|untertitel/i.test(label);
+const sameFilm = title => title.toLowerCase().replace(/[^a-z0-9äöüß]+/g, '');
+
+function chip(label, active, onclick, cls) {
+  const button = el('button', cls || '', label);
+  button.setAttribute('aria-pressed', active);
+  button.onclick = onclick;
+  return button;
+}
+
+function renderCinema() {
+  const sites = data.cinema.theaters;
+  const days = [...new Set(sites.flatMap(t => t.films.flatMap(f => Object.keys(f.days))))].filter(d => d >= today).sort().slice(0, 14);
+  if (!days.includes(cinemaDay)) cinemaDay = days.includes(today) ? today : days[0] || '';
+  if (theater !== 'All' && !sites.some(t => t.name === theater)) theater = 'All';
+
+  for (const id of ['chips', 'chips2', 'chips3']) $(id).className = 'chips scroll';
+  $('chips').replaceChildren(...days.map(day => {
+    const weekend = ['Sat', 'Sun'].includes(fmt(day, { weekday: 'short' }));
+    return chip(day === today ? 'Today' : fmt(day, { weekday: 'short', day: 'numeric' }), day === cinemaDay,
+                () => { cinemaDay = day; render(); }, weekend ? 'weekend' : '');
+  }));
+  $('chips2').replaceChildren(...['All', ...sites.map(t => t.name)].map(name =>
+    chip(name === 'All' ? 'All cinemas' : name, name === theater, () => { theater = name; render(); })));
+  $('chips3').replaceChildren(...[['All', 'All versions'], ['ov', 'Original / subtitled'], ['de', 'German']].map(([value, label]) =>
+    chip(label, value === language, () => { language = value; render(); })));
+
+  const films = new Map();
+  for (const site of sites) {
+    if (theater !== 'All' && site.name !== theater) continue;
+    for (const film of site.films) {
+      const groups = (film.days[cinemaDay] || []).filter(([label]) => language === 'All' || (language === 'ov') === isOriginal(label));
+      if (!groups.length) continue;
+      const key = sameFilm(film.title);
+      if (!films.has(key)) films.set(key, { ...film, where: [] });
+      films.get(key).where.push({ name: site.name, stale: site.stale, groups });
+    }
+  }
+  const live = time => cinemaDay !== today || time >= clock();
+  const count = (film, test) => film.where.reduce((n, w) => n + w.groups.reduce((m, [, times]) => m + times.filter(test).length, 0), 0);
+  const sorted = [...films.values()].sort((a, b) => count(b, live) - count(a, live) || a.title.localeCompare(b.title));
+
+  const cards = sorted.map(film => {
+    const web = /^https?:\/\//.test(film.url || '');
+    const box = el('div', 'cine');
+    const title = el(web ? 'a' : 'div', 'title', film.title);
+    if (web) { title.href = film.url; title.target = '_blank'; title.rel = 'noopener'; }
+    box.append(title, el('div', 'meta', [film.fsk && 'FSK ' + film.fsk, film.minutes && film.minutes + ' min'].filter(Boolean).join(' · ')));
+    for (const place of film.where) {
+      box.append(el('div', 'where', place.name + (place.stale ? ' (older data)' : '')));
+      for (const [label, times] of place.groups) {
+        box.append(el('div', isOriginal(label) ? 'ver ov' : 'ver', label));
+        const row = el('div', 'times');
+        row.append(...times.map(time => el('span', live(time) ? '' : 'past', time)));
+        box.append(row);
+      }
+    }
+    return box;
+  });
+  const total = sorted.reduce((n, film) => n + count(film, () => true), 0);
+  const note = el('p', 'stamp', cards.length ? cards.length + (cards.length === 1 ? ' film · ' : ' films · ') + total + ' showings'
+                                              : 'No showings match these filters.');
+  const credit = el('p', 'stamp', 'Showtimes from kinoprogramm.com, updated ' + short(data.cinema.updated.slice(0, 10)) + '. Check times before you go.');
+  $('list').replaceChildren(note, ...cards, credit);
+}
+
 function render() {
+  for (const id of ['chips', 'chips2', 'chips3']) $(id).className = 'chips';
+  for (const id of ['chips2', 'chips3']) $(id).replaceChildren();
+  if (view === 'cinema') return renderCinema();
   const events = inView();
   const names = ['All', ...[...new Set(events.map(e => e.category))].sort()];
   if (!names.includes(category)) category = 'All';
@@ -157,6 +244,9 @@ function show(json) {
   data = json;
   $('lock').hidden = true;
   document.querySelector('nav').hidden = false;
+  const cinema = data.cinema && data.cinema.theaters && data.cinema.theaters.length;
+  document.querySelector('nav [data-view="cinema"]').hidden = !cinema;
+  if (!cinema && view === 'cinema') view = 'soon';
   $('stamp').textContent = 'Updated ' + short(data.updated.slice(0, 10)) + ' · Munich time';
   render();
 }

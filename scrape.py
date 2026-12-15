@@ -11,6 +11,7 @@ import math
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -277,9 +278,9 @@ def main():
             sys.exit(1)
         return
 
+    locked = os.environ.get("APP_PASSWORD", "").strip()
     jobs = []
     if not offline:
-        locked = os.environ.get("APP_PASSWORD", "").strip()
         for source in load("sources.json", []):
             if source.get("private") and not locked:
                 continue  # for personal use only: never fetched while the site is open
@@ -305,9 +306,13 @@ def main():
         report.append(entry)
 
     events = merge(load("curated.json", []), scraped, previous["events"], failed, today)
+    result = dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), sources=report, events=events)
+    if locked:  # showtimes are for personal use only, so they exist only inside the locked list
+        cinema = previous.get("cinema") if offline else read_cinemas(load("cinemas.json", []), previous.get("cinema"), today)
+        if cinema and cinema["theaters"]:
+            result["cinema"] = cinema
     with open(os.path.join(HERE, "events.json"), "w", encoding="utf-8") as f:
-        json.dump(dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"),
-                       sources=report, events=events), f, ensure_ascii=False, indent=1)
+        json.dump(result, f, ensure_ascii=False, indent=1)
     print(f"Wrote {len(events)} events")
     shown = collections.Counter(e["source"] for e in events)  # counts only: the log is public
     for name in [n for n, _ in jobs] + ["curated"]:
@@ -380,6 +385,106 @@ def microdata(html, source, page_url):
                           url=urllib.parse.urljoin(page_url, item.get("url") or page_url),
                           major=any(v in venue.lower() for v in BIG_VENUES), source=source["name"]))
     return found
+
+
+class Programme(HTMLParser):
+    """Showtimes on a kinoprogramm.com cinema page: an <article> per film, a <section> per day."""
+
+    def __init__(self):
+        super().__init__()
+        self.films, self.film, self.day, self.version, self.field = [], None, None, None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = a.get("class") or ""
+        if tag == "article" and "data-kino-week-film" in a:
+            self.film = dict(title="", url="", meta="", days={})
+            self.films.append(self.film)
+            self.day = self.version = None
+        elif self.film is None:
+            return
+        elif tag == "a" and "text-lg" in cls and a.get("href") and not self.film["title"]:
+            self.film["url"], self.field = a["href"], "title"
+        elif tag == "p" and self.day is None and self.film["title"] and not self.film["meta"]:
+            self.field = "meta"
+        elif tag == "section" and a.get("data-kino-week-day"):
+            self.day = self.film["days"].setdefault(a["data-kino-week-day"], [])
+            self.version = None
+        elif tag == "div" and a.get("data-kino-week-version") and self.day is not None:
+            self.version = ["", []]  # label, times
+            self.day.append(self.version)
+        elif tag == "p" and self.version is not None and not self.version[0]:
+            self.field = "label"
+        elif tag == "span" and "kino-week-time" in cls and self.version is not None:
+            self.field = "time"
+
+    def handle_endtag(self, tag):
+        if tag in ("a", "p", "span"):
+            self.field = None
+        elif tag == "article":
+            self.film = self.day = self.version = None
+
+    def handle_data(self, data):
+        if self.field == "title":
+            self.film["title"] += data
+        elif self.field == "meta":
+            self.film["meta"] += data
+        elif self.field == "label":
+            self.version[0] += data
+        elif self.field == "time" and data.strip():
+            self.version[1].append(data.strip())
+
+
+def cinema_page(html, page_url):
+    parser = Programme()
+    parser.feed(html)
+    films = []
+    for raw in parser.films:
+        days = {}
+        for day, versions in raw["days"].items():
+            groups = [[" ".join(label.split()), times] for label, times in versions if times]
+            if groups:
+                days[day] = groups
+        title = " ".join(raw["title"].split())
+        if not title or not days:
+            continue
+        fsk, minutes = re.search(r"FSK\s*(\S+)", raw["meta"]), re.search(r"(\d+)\s*Min", raw["meta"])
+        films.append(dict(title=title, url=urllib.parse.urljoin(page_url, raw["url"]),
+                          fsk=fsk.group(1) if fsk else "", minutes=int(minutes.group(1)) if minutes else 0,
+                          days=days))
+    return films
+
+
+def older_data(theater, today):
+    """The last known showtimes of a cinema whose page failed, without days that are over."""
+    films = []
+    for film in theater["films"]:
+        days = {d: v for d, v in film["days"].items() if d >= today.isoformat()}
+        if days:
+            films.append(dict(film, days=days))
+    return dict(theater, films=films, stale=True) if films else None
+
+
+def read_cinemas(sites, previous, today):
+    old = {t["name"]: t for t in (previous or {}).get("theaters", [])}
+    theaters = []
+    for number, site in enumerate(sites):
+        if number:
+            time.sleep(2)  # be gentle with the site
+        try:
+            films = cinema_page(fetch_allowed(site["url"]), site["url"])
+            if not films:
+                raise ValueError("no showtimes found")
+            theaters.append(dict(name=site["name"], url=site["url"], films=films))
+            print(f"Cinema {site['name']}: {len(films)} films, "
+                  f"{sum(len(t) for f in films for g in f['days'].values() for _, t in g)} showtimes")
+        except Exception as err:  # one broken page must not stop the others
+            note = type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
+            kept = older_data(old[site["name"]], today) if site["name"] in old else None
+            print(f"::warning::Cinema {site['name']}: no showtimes. {note}" + (" Keeping older data." if kept else ""))
+            if kept:
+                theaters.append(kept)
+    return dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), theaters=theaters)
 
 
 def read_source(source, today):
