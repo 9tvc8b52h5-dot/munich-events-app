@@ -1,6 +1,5 @@
-"""Temporary: robots rules and data sources of tennis booking systems (structure only)."""
+"""Temporary: week structure of the hammos arena booking page and data source of the Eversports widget."""
 import collections
-import json
 import re
 import urllib.parse
 
@@ -11,65 +10,43 @@ def get(url):
     try:
         return scrape.fetch(url)
     except Exception as err:
-        print("RESULT fetch error", url[:80], type(err).__name__, getattr(err, "code", ""), str(err)[:80])
+        print("RESULT fetch error", url[:90], type(err).__name__, getattr(err, "code", ""))
         return None
 
 
-print("RESULT ==== robots.txt")
-for host in ["tennis-raschke.ebusy.de", "mttc-iphitos.ebusy.de", "widget.eversports.com", "www.eversports.de", "playtomic.com", "www.hammos-arena.com"]:
-    text = get(f"https://{host}/robots.txt")
-    if text is None:
-        continue
-    lines = [l.strip() for l in text.splitlines() if l.strip() and not l.startswith("#")]
-    print("RESULT", host, "|", " ; ".join(lines[:10])[:300])
-print("RESULT allowed raschke court page:", scrape.allowed("https://tennis-raschke.ebusy.de/court-module/3080?selectedDate=12/20/2026"))
+def flat(text, n):
+    return " ".join(text.split())[:n]
 
-print("RESULT ==== eversports scripts")
-for name in ["single-court-booking.839160dc.js", "widget.72a2fbf3.js", "request.93c4c8d5.js"]:
-    js = get("https://widget.eversports.com/widget/r/" + name)
-    if js is None:
-        continue
-    paths = collections.Counter(re.findall(r"[\"'`](/(?:widget/)?api/[\w/\-\.${}]+)", js))
-    print("RESULT", name, len(js), "bytes | api paths:", dict(paths.most_common(12)))
-    for m in list(re.finditer(r"slot", js))[:3]:
-        print("RESULT   slot ctx |", " ".join(js[max(0, m.start() - 110):m.end() + 160].split())[:260])
 
-print("RESULT ==== etennis structure")
-html = get("https://www.hammos-arena.com/reservierung?c=2631")
+print("RESULT ==== etennis")
+url = "https://www.hammos-arena.com/reservierung?c=2631"
+html = get(url)
 if html:
-    print("RESULT slot classes:", dict(collections.Counter(re.findall(r'class="([^"]*\bslot\b[^"]*)"', html)).most_common(10)))
-    for m in list(re.finditer(r'<[^>]+day-courts[^>]*>', html))[:3]:
-        print("RESULT day-courts tag |", m.group(0)[:200])
-    for m in list(re.finditer(r'<[^>]+class="[^"]*\bslot\b(?![^"]*pastSlot)[^"]*"[^>]*>', html))[:4]:
-        print("RESULT slot tag |", m.group(0)[:260])
-    for m in list(re.finditer(r'<[^>]+pastSlot[^>]*>', html))[:1]:
-        print("RESULT pastSlot tag |", m.group(0)[:260])
-    for m in list(re.finditer(r'<[^>]+class="[^"]*\bcourt\b[^"]*"[^>]*>', html))[:2]:
-        print("RESULT court tag |", m.group(0)[:200], "|", " ".join(re.sub(r"<[^>]+>", " ", html[m.end():m.end() + 300]).split())[:80])
-    first = re.search(r'day-courts', html)
-    if first:
-        print("RESULT first day block |", " ".join(html[first.start() - 60:first.start() + 1500].split())[:1500])
+    head = html.find('class="day-head"')
+    print("RESULT before first day-head |", flat(html[max(0, head - 2600):head], 2600))
+    for label, pattern in [("av", r'<div class="slot av[^"]*"[^>]*>.{0,260}'), ("res", r'<div class="slot [^"]*\bres\b[^"]*"[^>]*>.{0,200}'),
+                           ("plain", r'<div class="slot"[^>]*>.{0,200}'), ("last", r'<div class="slot[^"]*\blast\b[^"]*"[^>]*>.{0,200}')]:
+        for m in list(re.finditer(pattern, html, re.S))[:2]:
+            print("RESULT", label, "|", flat(m.group(0), 330))
+    nav = collections.Counter(re.findall(r'href="([^"]*(?:reservierung|week|woche|datum|date|\?d=|&d=)[^"]*)"', html))
+    print("RESULT nav links:", [k[:90] for k in list(nav)[:14]])
+    print("RESULT data-date:", re.findall(r'data-(?:date|day|datum)="([^"]+)"', html)[:12])
+    print("RESULT data attrs on day columns:", collections.Counter(re.findall(r'<div class="day"[^>]*>', html)).most_common(3))
+    print("RESULT header text |", flat(re.sub(r"<[^>]+>", " ", html[head - 1200:head + 400]), 500))
+    print("RESULT hours-like text |", re.findall(r"\b[01]?\d[:.]00\b", re.sub(r"<[^>]+>", " ", html[head - 2600:head + 3000]))[:20])
 
-print("RESULT ==== playtomic")
-tenant = "12d41a84-4301-4dd9-b2ff-539c0f9b2d86"
-for url in [
-    f"https://playtomic.com/api/clubs/availability?tenant_id={tenant}&date=2026-12-17&sport_id=TENNIS",
-    f"https://api.playtomic.com/v1/availability?user_id=me&tenant_id={tenant}&sport_id=TENNIS&local_start_min=2026-12-17T00:00:00&local_start_max=2026-12-17T23:59:59",
-]:
-    try:
-        print("RESULT robots allowed:", scrape.allowed(url))
-    except Exception as err:
-        print("RESULT robots check failed", type(err).__name__)
-    text = get(url)
-    if not text:
-        continue
-    try:
-        data = json.loads(text)
-    except ValueError:
-        print("RESULT not json:", text[:150].replace("\n", " "))
-        continue
-    print("RESULT ok", url.split("?")[0], type(data).__name__, "| resources", len(data))
-    if data:
-        print("RESULT keys", sorted(data[0]), "| slots on first", len(data[0].get("slots", [])))
-        print("RESULT sample", json.dumps(data[0], ensure_ascii=False)[:420])
-        print("RESULT free slots total", sum(len(r.get("slots", [])) for r in data))
+print("RESULT ==== eversports")
+widget = get("https://widget.eversports.com/w/hwhk63")
+if widget:
+    sources = re.findall(r'<script[^>]+src="([^"]+)"', widget)
+    for src in sources:
+        if "booking" not in src and "widget." not in src and "request" not in src:
+            continue
+        full = urllib.parse.urljoin("https://widget.eversports.com/w/hwhk63", src)
+        js = get(full)
+        if js is None:
+            continue
+        paths = collections.Counter(re.findall(r"[\"'`](/(?:widget/)?(?:api|s)/[\w/\-\.${}\[\]?=&]+)", js))
+        print("RESULT", full[-50:], len(js), "bytes | paths:", dict(paths.most_common(14)))
+        for m in list(re.finditer(r"slot", js))[:3]:
+            print("RESULT   ctx |", flat(js[max(0, m.start() - 120):m.end() + 200], 300))
