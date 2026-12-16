@@ -41,7 +41,7 @@ section { margin-top:28px; }
 .empty { color:var(--dim); text-align:center; margin-top:30px; }
 nav { z-index:4; position:fixed; left:0; right:0; bottom:0; display:flex; padding-bottom:env(safe-area-inset-bottom);
       background:rgba(32,36,43,.92); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); border-top:1px solid rgba(255,255,255,.08); }
-nav button { flex:1; background:none; border:0; border-top:3px solid transparent; padding:16px 0 14px; font:700 16px var(--display); color:var(--dim); }
+nav button { flex:1; background:none; border:0; border-top:3px solid transparent; padding:16px 2px 14px; font:700 13px var(--display); color:var(--dim); white-space:nowrap; }
 nav button[aria-pressed="true"] { color:var(--chalk); border-top-color:var(--blue); }
 nav[hidden] { display:none; }
 #lock:not([hidden]) { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
@@ -62,6 +62,10 @@ nav button[hidden] { display:none; }
 .times { display:flex; flex-wrap:wrap; gap:6px; }
 .times span { background:var(--steel2); border-radius:8px; padding:4px 9px; font:700 14px var(--display); font-variant-numeric:tabular-nums; }
 .times span.past { opacity:.35; }
+.btn { display:inline-block; margin-top:12px; padding:9px 14px; border-radius:10px; background:var(--steel2); color:#79b8f4; text-decoration:none; font:700 14px var(--display); }
+.times span small { color:var(--dim); font-weight:700; font-size:12px; margin-left:3px; }
+.times span.free { box-shadow:inset 0 0 0 1px #3f7d5c; }
+.hint { color:var(--dim); font-size:13px; margin:8px 0 0; }
 </style>
 </head>
 <body>
@@ -80,9 +84,10 @@ nav button[hidden] { display:none; }
   <button data-view="soon" aria-pressed="true">Next 14 days</button>
   <button data-view="major" aria-pressed="false">Major events</button>
   <button data-view="cinema" aria-pressed="false" hidden>Cinema</button>
+  <button data-view="tennis" aria-pressed="false" hidden>Tennis</button>
 </nav>
 <script>
-let data = { events: [] }, view = 'soon', category = 'All', cinemaDay = '', theater = 'All', language = 'All';
+let data = { events: [] }, view = 'soon', category = 'All', cinemaDay = '', theater = 'All', language = 'All', tennisDay = '', tennisTime = 'All';
 const $ = id => document.getElementById(id);
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
 const plus = (day, n) => new Date(Date.parse(day) + n * 864e5).toISOString().slice(0, 10);
@@ -203,10 +208,81 @@ function renderCinema() {
   $('list').replaceChildren(note, ...cards, credit);
 }
 
+const addDays = (day, n) => {
+  const date = new Date(day + 'T12:00:00Z');
+  date.setUTCDate(date.getUTCDate() + n);
+  return date.toISOString().slice(0, 10);
+};
+
+function dayLink(hall, day) {
+  if (!hall.day_url) return hall.url;
+  const [year, month, date] = day.split('-');
+  return hall.day_url.replace('{yyyy}', year).replace('{mm}', month).replace('{dd}', date);
+}
+
+function renderTennis() {
+  const halls = data.tennis.halls;
+  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  if (!days.includes(tennisDay)) tennisDay = today;
+  for (const id of ['chips', 'chips2']) $(id).className = 'chips scroll';
+  $('chips').replaceChildren(...days.map(day => {
+    const weekend = ['Sat', 'Sun'].includes(fmt(day, { weekday: 'short' }));
+    return chip(day === today ? 'Today' : fmt(day, { weekday: 'short', day: 'numeric' }), day === tennisDay,
+                () => { tennisDay = day; render(); }, weekend ? 'weekend' : '');
+  }));
+  $('chips2').replaceChildren(...[['All', 'All day'], ['am', 'Before 12'], ['pm', '12 to 17'], ['eve', 'After 17']].map(([value, label]) =>
+    chip(label, value === tennisTime, () => { tennisTime = value; render(); })));
+
+  const inPeriod = time => tennisTime === 'All' || (tennisTime === 'am' ? time < '12:00' : tennisTime === 'pm' ? time >= '12:00' && time < '17:00' : time >= '17:00');
+  const upcoming = time => tennisDay !== today || time > clock();
+  const rows = halls.map(hall => ({ hall, slots: hall.live ? ((hall.days || {})[tennisDay] || []).filter(([time]) => inPeriod(time) && upcoming(time)) : [] }));
+  rows.sort((a, b) => (b.hall.live - a.hall.live) || (b.slots.length - a.slots.length));
+
+  const dayName = tennisDay === today ? 'today' : fmt(tennisDay, { weekday: 'short', day: 'numeric' });
+  const total = rows.reduce((n, row) => n + row.slots.length, 0), places = rows.filter(row => row.slots.length).length;
+  const cards = rows.map(({ hall, slots }) => {
+    const box = el('div', 'cine');
+    const title = el(/^https?:\/\//.test(hall.url) ? 'a' : 'div', 'title', hall.name);
+    if (title.tagName === 'A') { title.href = hall.url; title.target = '_blank'; title.rel = 'noopener'; }
+    box.append(title, el('div', 'meta', [hall.area, hall.courts && hall.courts + ' indoor courts'].filter(Boolean).join(' · ')));
+    if (hall.live) {
+      if (slots.length) {
+        const row = el('div', 'times');
+        row.style.marginTop = '10px';
+        row.append(...slots.map(([time, courts]) => {
+          const pill = el('span', 'free', time);
+          if (courts > 1) pill.append(el('small', '', '×' + courts));
+          return pill;
+        }));
+        box.append(row);
+      } else {
+        box.append(el('div', 'ver', hall.failed ? 'Could not be read at the moment.' : 'No free hour for these filters.'));
+      }
+      if (hall.stale) box.append(el('div', 'ver', 'Older data: the booking calendar could not be read in the last update.'));
+    } else {
+      box.append(el('div', 'ver', hall.note || "Free hours can't be read automatically here."));
+    }
+    if (/^https?:\/\//.test(dayLink(hall, tennisDay))) {
+      const go = el('a', 'btn', 'Open booking' + (hall.day_url ? ' for ' + dayName : ''));
+      go.href = dayLink(hall, tennisDay); go.target = '_blank'; go.rel = 'noopener';
+      box.append(go);
+    }
+    return box;
+  });
+  const stamp = data.tennis.updated || '';
+  const onDay = tennisDay === today ? 'today' : 'on ' + dayName;
+  const note = el('p', 'stamp', total ? total + (total === 1 ? ' free hour' : ' free hours') + ' at ' + places + (places === 1 ? ' hall ' : ' halls ') + onDay
+                                       : 'No free hour found ' + onDay + ' with these filters.');
+  const credit = el('p', 'hint', 'Hours come from the halls\' own booking calendars and were read on ' + short(stamp.slice(0, 10)) + ' at ' + stamp.slice(11, 16)
+                                 + '. ×2 means two courts are free. Other people book too, so confirm on the booking page.');
+  $('list').replaceChildren(note, ...cards, credit);
+}
+
 function render() {
   for (const id of ['chips', 'chips2', 'chips3']) $(id).className = 'chips';
   for (const id of ['chips2', 'chips3']) $(id).replaceChildren();
   if (view === 'cinema') return renderCinema();
+  if (view === 'tennis') return renderTennis();
   const events = inView();
   const names = ['All', ...[...new Set(events.map(e => e.category))].sort()];
   if (!names.includes(category)) category = 'All';
@@ -247,6 +323,9 @@ function show(json) {
   const cinema = data.cinema && data.cinema.theaters && data.cinema.theaters.length;
   document.querySelector('nav [data-view="cinema"]').hidden = !cinema;
   if (!cinema && view === 'cinema') view = 'soon';
+  const tennis = data.tennis && data.tennis.halls && data.tennis.halls.length;
+  document.querySelector('nav [data-view="tennis"]').hidden = !tennis;
+  if (!tennis && view === 'tennis') view = 'soon';
   $('stamp').textContent = 'Updated ' + short(data.updated.slice(0, 10)) + ' · Munich time';
   render();
 }

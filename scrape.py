@@ -267,6 +267,11 @@ def merge(curated, scraped, old, failed, today):
     return sorted(events, key=lambda e: (e["start"], e["time"], e["title"]))
 
 
+def save(result):
+    with open(os.path.join(HERE, "events.json"), "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=1)
+
+
 def main():
     offline = "--offline" in sys.argv
     today = dt.datetime.now(TZ).date()
@@ -276,6 +281,14 @@ def main():
         if not any(s["count"] for s in previous.get("sources", [])):
             print("::error::No source returned any events. Check sources.json.")
             sys.exit(1)
+        return
+
+    if "--tennis" in sys.argv:  # quick refresh of the court hours only
+        if not os.environ.get("APP_PASSWORD", "").strip():
+            print("Court hours are fetched only while the list is locked.")
+            return
+        previous["tennis"] = read_tennis(load("tennis.json", []), previous.get("tennis"), today)
+        save(previous)
         return
 
     locked = os.environ.get("APP_PASSWORD", "").strip()
@@ -311,8 +324,10 @@ def main():
         cinema = previous.get("cinema") if offline else read_cinemas(load("cinemas.json", []), previous.get("cinema"), today)
         if cinema and cinema["theaters"]:
             result["cinema"] = cinema
-    with open(os.path.join(HERE, "events.json"), "w", encoding="utf-8") as f:
-        json.dump(result, f, ensure_ascii=False, indent=1)
+        tennis = previous.get("tennis") if offline else read_tennis(load("tennis.json", []), previous.get("tennis"), today)
+        if tennis and tennis["halls"]:
+            result["tennis"] = tennis
+    save(result)
     print(f"Wrote {len(events)} events")
     shown = collections.Counter(e["source"] for e in events)  # counts only: the log is public
     for name in [n for n, _ in jobs] + ["curated"]:
@@ -485,6 +500,127 @@ def read_cinemas(sites, previous, today):
             if kept:
                 theaters.append(kept)
     return dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), theaters=theaters)
+
+
+def post(url, fields, referer):
+    if not allowed(url):
+        raise PermissionError("blocked by robots.txt")
+    request = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), headers={
+        "User-Agent": UA, "X-Requested-With": "XMLHttpRequest", "Referer": referer, "Accept": "text/html,*/*",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read(5_000_000).decode("utf-8", "replace")
+
+
+class Grid(HTMLParser):
+    """Court calendar of an Eversports booking widget: a <tbody> per day, a cell per court and hour."""
+
+    def __init__(self):
+        super().__init__()
+        self.day = self.court = None
+        self.cells, self.names, self.naming = [], {}, False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "tbody" and a.get("data-date"):
+            self.day = a["data-date"]
+        if a.get("data-court"):
+            self.court = a["data-court"]
+        if "court-name" in (a.get("class") or "") and self.court:
+            self.naming, self.names[self.court] = True, ""
+        if tag == "td" and a.get("data-start") and a.get("data-end") and self.day and self.court:
+            self.cells.append((a.get("data-date") or self.day, self.court, a["data-start"], a.get("data-open") == "true"))
+
+    def handle_endtag(self, tag):
+        self.naming = False
+
+    def handle_data(self, data):
+        if self.naming:
+            self.names[self.court] += data
+
+
+def free_hours(cells, booked, now):
+    """Hours without a booking. cells: (date, court, 'HHMM', open); booked: (date, court, 'HHMM') half hours."""
+    free = collections.defaultdict(collections.Counter)
+    for date, court, begin, is_open in cells:
+        if not is_open or (date, court, begin) in booked or (date, court, begin[:2] + "30") in booked:
+            continue
+        if dt.datetime.combine(dt.date.fromisoformat(date), dt.time(int(begin[:2]), int(begin[2:])), TZ) <= now:
+            continue
+        free[date][f"{begin[:2]}:{begin[2:]}"] += 1
+    return free
+
+
+def eversports_hours(hall, today, now):
+    home, short, sport = "https://www.eversports.de", hall["facility"], hall["sport"]
+    free, names = collections.defaultdict(collections.Counter), {}
+    for week in (0, 7):  # the widget shows seven days at a time
+        start = (today + dt.timedelta(week)).isoformat()
+        fields = {"facilityShortId": short, "date": start, "calendarDays": "7", "collapseDays": "false"}
+        fields.update({f"sport[{key}]": value for key, value in sport.items()})
+        grid = Grid()
+        grid.feed(post(home + "/widget/api/booking/calendar/update", fields, f"https://widget.eversports.com/w/{short}"))
+        courts = sorted({court for _, court, _, _ in grid.cells})
+        if not courts:
+            raise ValueError("no courts in the calendar")
+        query = urllib.parse.urlencode([("facilityId", hall["facility_id"]), ("sport", sport["slug"]), ("startDate", start)]
+                                       + [("courts[]", court) for court in courts])
+        booked = {(s["date"], str(s["court"]), s["start"]) for s in json.loads(fetch_allowed(f"{home}/widget/api/slot?{query}"))["slots"]}
+        names.update({court: " ".join(name.split()) for court, name in grid.names.items()})
+        for date, counts in free_hours(grid.cells, booked, now).items():
+            free[date].update(counts)
+        time.sleep(1)
+    return free, [names.get(court, court) for court in sorted(names)] or sorted(names)
+
+
+ETENNIS = re.compile(r'<div class="court[^"]*"[^>]*data-cid="(\d+)"|<div class="slot ([^"]*)" data-id="[^"]*" data-begin="(\d+)" data-size="(\d+)"')
+
+
+def etennis_slots(html):
+    """Free hours on an eTennis booking page: (court, start as unix time)."""
+    court, found = None, set()
+    for cid, classes, begin, size in ETENNIS.findall(html):
+        if cid:
+            court = cid
+        elif "av" in classes.split():
+            found.update((court, int(begin) + 3600 * hour) for hour in range(int(size)))
+    return found
+
+
+def etennis_hours(hall, today, now):
+    slots = set()
+    for offset in range(DAYS_AHEAD):
+        midnight = dt.datetime.combine(today + dt.timedelta(offset), dt.time(0), TZ)
+        slots |= etennis_slots(fetch_allowed(f"{hall['site']}/reservierung?c={hall['calendar']}&d={int(midnight.timestamp())}"))
+        time.sleep(1.5)
+    free, last = collections.defaultdict(collections.Counter), today + dt.timedelta(DAYS_AHEAD - 1)
+    for _, begin in slots:
+        start = dt.datetime.fromtimestamp(begin, TZ)
+        if start > now and start.date() <= last:
+            free[start.date().isoformat()][start.strftime("%H:%M")] += 1
+    return free, []
+
+
+def read_tennis(halls, previous, today):
+    now = dt.datetime.now(TZ)
+    old = {h["name"]: h for h in (previous or {}).get("halls", [])}
+    result = []
+    for hall in halls:
+        entry = {key: value for key, value in hall.items() if key not in ("kind", "facility", "facility_id", "sport", "site", "calendar")}
+        entry["live"] = hall["kind"] in ("eversports", "etennis")
+        if entry["live"]:
+            try:
+                free, courts = (eversports_hours if hall["kind"] == "eversports" else etennis_hours)(hall, today, now)
+                entry["days"] = {date: sorted(counts.items()) for date, counts in sorted(free.items())}
+                print(f"Tennis {hall['name']}: {sum(len(v) for v in entry['days'].values())} free hours on {len(entry['days'])} days"
+                      + (f", courts: {', '.join(courts)}" if courts else ""))
+            except Exception as err:  # one broken calendar must not stop the others
+                note = type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
+                kept = {d: v for d, v in old.get(hall["name"], {}).get("days", {}).items() if d >= today.isoformat()}
+                print(f"::warning::Tennis {hall['name']}: no hours. {note}" + (" Keeping older data." if kept else ""))
+                entry["days"], entry["stale" if kept else "failed"] = kept, True
+        result.append(entry)
+    return dict(updated=now.isoformat(timespec="minutes"), halls=result)
 
 
 def read_source(source, today):

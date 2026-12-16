@@ -5,6 +5,7 @@ on:
     - cron: '17 4 * * *'   # 04:17 UTC, early morning in Munich
     - cron: '43 7 * * *'   # backup
     - cron: '23 11 * * *'  # backup
+    - cron: '5 5-21/2 * * *'  # every second hour: court hours only
   workflow_dispatch:
   push:
     branches: [main]
@@ -22,7 +23,7 @@ jobs:
         env:
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
       - name: Fetch events
-        run: python3 scrape.py
+        run: "python3 scrape.py ${{ github.event.schedule == '5 5-21/2 * * *' && '--tennis' || '' }}"
         env:
           TICKETMASTER_KEY: ${{ secrets.TICKETMASTER_KEY }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}

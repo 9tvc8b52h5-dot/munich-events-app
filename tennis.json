@@ -1,0 +1,7 @@
+[
+ {"name": "Racket Park Haar", "area": "Haar, east", "courts": 5, "kind": "eversports", "facility": "hwhk63", "facility_id": "24105", "sport": {"id": "433", "name": "Tennis", "slug": "tennis", "uuid": "b38729e9-69de-11e8-bdc6-02bd505aa7b2"}, "url": "https://widget.eversports.com/w/hwhk63"},
+ {"name": "hammos arena", "area": "Höhenkirchen, south-east", "courts": 4, "kind": "etennis", "site": "https://www.hammos-arena.com", "calendar": "2631", "url": "https://www.hammos-arena.com/reservierung?c=2631"},
+ {"name": "Rothof Sport (Raschke)", "area": "Bogenhausen, east", "kind": "link", "url": "https://tennis-raschke.ebusy.de/court-module/3080", "day_url": "https://tennis-raschke.ebusy.de/court-module/3080?selectedDate={mm}/{dd}/{yyyy}", "note": "Free hours can't be shown: the booking system (ebusy) doesn't allow automated reading. The button opens the chosen day."},
+ {"name": "MTTC Iphitos", "area": "English Garden, north", "courts": 10, "kind": "link", "url": "https://mttc-iphitos.ebusy.de/court-module/1048", "day_url": "https://mttc-iphitos.ebusy.de/court-module/1048?selectedDate={mm}/{dd}/{yyyy}", "note": "Free hours can't be shown: the booking system (ebusy) doesn't allow automated reading. The button opens the chosen day."},
+ {"name": "Scheck Club Tennis", "area": "Unterföhring, north-east", "courts": 12, "kind": "link", "url": "https://playtomic.com/clubs/scheck-club-tennis", "note": "Free hours can't be shown: Playtomic doesn't allow automated reading. The button opens the club page."}
+]
