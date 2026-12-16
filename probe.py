@@ -1,5 +1,4 @@
-"""Temporary: raw slot markup (hammos arena) and the Eversports script host."""
-import collections
+"""Temporary: how the Eversports court calendar asks for its slots."""
 import re
 
 import scrape
@@ -17,20 +16,27 @@ def flat(text, n):
     return " ".join(text.split())[:n]
 
 
-html = get("https://www.hammos-arena.com/reservierung?c=2631&d=1797577200")
-if html:
-    for label, needle in [("av", 'class="slot av'), ("res", 'class="slot price'), ("last av", ' last "')]:
-        for m in list(re.finditer(re.escape(needle), html))[:2]:
-            print("RESULT", label, "|", flat(html[max(0, m.start() - 160):m.start() + 330], 520))
-    body = html.find('class="day-body"')
-    print("RESULT day-body start |", flat(html[body:body + 900], 900))
+def lines(label, text, size=230):
+    text = flat(text, 4000)
+    for i in range(0, len(text), size):
+        print("RESULT", label, "|", text[i:i + size])
 
-for host in ["https://www.eversports.de", "https://widget.eversports.com"]:
-    for name in ["single-court-booking.839160dc.js", "widget.72a2fbf3.js"]:
-        js = get(f"{host}/widget/r/{name}")
-        if js is None:
-            continue
-        paths = collections.Counter(re.findall(r"[\"'`](/(?:widget/)?(?:api|s)/[\w/\-\.${}\[\]?=&]+)", js))
-        print("RESULT", host[8:], name, len(js), "bytes | paths:", dict(paths.most_common(14)))
-        for m in list(re.finditer(r"slot", js))[:3]:
-            print("RESULT   ctx |", flat(js[max(0, m.start() - 120):m.end() + 200], 300))
+
+js = get("https://www.eversports.de/widget/r/single-court-booking.839160dc.js")
+if js:
+    at = js.find('$.get("/widget/api/slot"')
+    lines("before slot call", js[max(0, at - 1500):at + 60])
+    at = js.find("booking/calendar/update")
+    lines("calendar update", js[max(0, at - 700):at + 500])
+
+widget = get("https://widget.eversports.com/w/hwhk63")
+if widget:
+    for name in ["court", "sport", "calendar"]:
+        found = re.findall(r"<[^>]+(?:data-%s[\w-]*|id=\"[^\"]*%s[^\"]*\")[^>]*>" % (name, name), widget)
+        print("RESULT elements with", name, len(found))
+        for tag in found[:6]:
+            print("RESULT   |", flat(tag, 210))
+    for m in list(re.finditer(r"<select[^>]*>.*?</select>", widget, re.S))[:3]:
+        print("RESULT select |", flat(m.group(0), 400))
+    for m in list(re.finditer(r'Rebound Ace', widget))[:2]:
+        print("RESULT sport tab |", flat(widget[max(0, m.start() - 260):m.end() + 120], 400))
