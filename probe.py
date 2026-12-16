@@ -1,4 +1,4 @@
-"""Temporary: week structure of the hammos arena booking page and data source of the Eversports widget."""
+"""Temporary: slot markup of the hammos arena booking page and script locations of the Eversports widget."""
 import collections
 import re
 import urllib.parse
@@ -18,35 +18,34 @@ def flat(text, n):
     return " ".join(text.split())[:n]
 
 
-print("RESULT ==== etennis")
-url = "https://www.hammos-arena.com/reservierung?c=2631"
-html = get(url)
+print("RESULT ==== etennis slot markup")
+html = get("https://www.hammos-arena.com/reservierung?c=2631&d=1797577200")
 if html:
-    head = html.find('class="day-head"')
-    print("RESULT before first day-head |", flat(html[max(0, head - 2600):head], 2600))
-    for label, pattern in [("av", r'<div class="slot av[^"]*"[^>]*>.{0,260}'), ("res", r'<div class="slot [^"]*\bres\b[^"]*"[^>]*>.{0,200}'),
-                           ("plain", r'<div class="slot"[^>]*>.{0,200}'), ("last", r'<div class="slot[^"]*\blast\b[^"]*"[^>]*>.{0,200}')]:
+    for label, pattern in [("av", r'<\w+ class="slot av[^>]*>.{0,320}'), ("res", r'<\w+ class="slot [^"]*\bres\b[^>]*>.{0,320}'),
+                           ("lastav", r'<\w+ class="slot av[^"]*last[^>]*>.{0,200}')]:
         for m in list(re.finditer(pattern, html, re.S))[:2]:
-            print("RESULT", label, "|", flat(m.group(0), 330))
-    nav = collections.Counter(re.findall(r'href="([^"]*(?:reservierung|week|woche|datum|date|\?d=|&d=)[^"]*)"', html))
-    print("RESULT nav links:", [k[:90] for k in list(nav)[:14]])
-    print("RESULT data-date:", re.findall(r'data-(?:date|day|datum)="([^"]+)"', html)[:12])
-    print("RESULT data attrs on day columns:", collections.Counter(re.findall(r'<div class="day"[^>]*>', html)).most_common(3))
-    print("RESULT header text |", flat(re.sub(r"<[^>]+>", " ", html[head - 1200:head + 400]), 500))
-    print("RESULT hours-like text |", re.findall(r"\b[01]?\d[:.]00\b", re.sub(r"<[^>]+>", " ", html[head - 2600:head + 3000]))[:20])
+            print("RESULT", label, "|", flat(m.group(0), 380))
+    cal = html.find('class="calendar')
+    days = re.findall(r'<div class="day[^"]*"[^>]*data-dt="(\d+)"', html)
+    print("RESULT day epochs on this page:", days)
+    print("RESULT head dates:", re.findall(r"(?:Montag|Dienstag|Mittwoch|Donnerstag|Freitag|Samstag|Sonntag)\s+\d\d\.\d\d\.\d{4}", html)[:8])
+    per_day = re.findall(r'<div class="day-body">(.*?)</div></div></div>(?=<div class="day|$)', html, re.S)
+    print("RESULT day bodies found", len(per_day))
+    print("RESULT counts on this page: av", len(re.findall(r'class="slot av', html)), "| res", len(re.findall(r'class="slot [^"]*\bres\b', html)),
+          "| pastSlot", html.count("pastSlot"), "| court columns", len(re.findall(r'<div class="court "[^>]*data-cid', html)))
+    print("RESULT court ids:", sorted(set(re.findall(r'<div class="court "[^>]*data-cid="(\d+)"', html))))
+    print("RESULT plain time labels:", re.findall(r'<div class="slot" style="height:\d+px"><span>(\d\d:\d\d)</span>', html)[:20])
 
-print("RESULT ==== eversports")
+print("RESULT ==== eversports widget page")
 widget = get("https://widget.eversports.com/w/hwhk63")
 if widget:
-    sources = re.findall(r'<script[^>]+src="([^"]+)"', widget)
-    for src in sources:
-        if "booking" not in src and "widget." not in src and "request" not in src:
-            continue
-        full = urllib.parse.urljoin("https://widget.eversports.com/w/hwhk63", src)
-        js = get(full)
-        if js is None:
-            continue
-        paths = collections.Counter(re.findall(r"[\"'`](/(?:widget/)?(?:api|s)/[\w/\-\.${}\[\]?=&]+)", js))
-        print("RESULT", full[-50:], len(js), "bytes | paths:", dict(paths.most_common(14)))
-        for m in list(re.finditer(r"slot", js))[:3]:
-            print("RESULT   ctx |", flat(js[max(0, m.start() - 120):m.end() + 200], 300))
+    print("RESULT base tag:", re.findall(r"<base[^>]*>", widget)[:2])
+    for tag in re.findall(r"<script[^>]*>", widget)[:12]:
+        print("RESULT script tag |", flat(tag, 200))
+    hosts = collections.Counter(urllib.parse.urlparse(u).netloc for u in re.findall(r"https?://[^\s\"'<>)]+", widget))
+    print("RESULT hosts in page:", dict(hosts.most_common(12)))
+    root = re.search(r"<[^>]+data-facilityid[^>]*>", widget)
+    if root:
+        print("RESULT widget root attrs:", [a[:70] for a in re.findall(r"(data-[\w-]+)=", root.group(0))][:30])
+        print("RESULT root urls:", re.findall(r'data-[\w-]*(?:url|api|endpoint|path)[\w-]*="([^"]+)"', root.group(0))[:8])
+    print("RESULT window config:", [flat(m, 220) for m in re.findall(r"window\.\w+\s*=\s*\{[^;]{0,260}", widget)[:4]])
