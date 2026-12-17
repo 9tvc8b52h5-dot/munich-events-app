@@ -1,29 +1,39 @@
-"""Temporary: what do the sites answer for robots.txt? (status and rules only)"""
-import urllib.error
-import urllib.request
+"""Temporary: structure (never text) of cinema pages that may replace kinoprogramm.com."""
+import collections
+import json
+import re
 
 import scrape
 
-HOSTS = ["https://www.kinoprogramm.com", "https://www.in-muenchen.de", "https://www.eventfinder.de", "https://www.muenchen.de",
-         "https://www.mathaeser.de", "https://www.cinemaxx.de", "https://www.museum-lichtspiele.de", "https://www.kino.de",
-         "https://www.filmstarts.de", "https://www.hammos-arena.com", "https://www.eversports.de"]
-PAGES = {"https://www.kinoprogramm.com": "/kino/muenchen/mathaeser-filmpalast-54158", "https://www.in-muenchen.de": "/konzerte"}
-for host in HOSTS:
-    request = urllib.request.Request(host + "/robots.txt", headers={"User-Agent": scrape.UA})
+URLS = [
+    "https://www.mathaeser.de/",
+    "https://www.kino.de/kinoprogramm/stadt/muenchen/stadtteil/ludwigsvorstadt-isarvorstadt/kino/mathaeser-der-filmpalast/",
+]
+for url in URLS:
     try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            body, status = response.read(20000).decode("utf-8", "replace"), response.status
-    except urllib.error.HTTPError as err:
-        status, body = err.code, err.read(300).decode("utf-8", "replace")
+        ok = scrape.allowed(url)
+        html = scrape.fetch_allowed(url) if ok else ""
     except Exception as err:
-        status, body = type(err).__name__, ""
-    rules = [l.strip() for l in body.splitlines() if l.strip() and not l.startswith("#")]
-    print("RESULT", host[8:], "| status", status, "|", " ; ".join(rules[:8])[:260].replace("\n", " "))
-    if host in PAGES:
+        print("RESULT", url[8:70], "ERR", type(err).__name__, str(err)[:100])
+        continue
+    print("RESULT", url[8:70], "| allowed", ok, "| bytes", len(html))
+    types = collections.Counter()
+    for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S):
         try:
-            with urllib.request.urlopen(urllib.request.Request(host + PAGES[host], headers={"User-Agent": scrape.UA}), timeout=30) as r:
-                print("RESULT   page", PAGES[host], "status", r.status, "bytes", len(r.read(2_000_000)))
-        except urllib.error.HTTPError as err:
-            print("RESULT   page", PAGES[host], "status", err.code, err.read(200).decode("utf-8", "replace").replace("\n", " ")[:160])
-        except Exception as err:
-            print("RESULT   page", PAGES[host], type(err).__name__)
+            data = json.loads(block)
+        except ValueError:
+            types["(bad json)"] += 1
+            continue
+        for item in (data if isinstance(data, list) else data.get("@graph", [data])):
+            if isinstance(item, dict):
+                types[str(item.get("@type"))] += 1
+    print("RESULT   jsonld", dict(types), "| next_data", "__NEXT_DATA__" in html, "| nuxt", "__NUXT__" in html)
+    times = re.findall(r'\b([01]\d|2[0-3]):[0-5]\d\b', html)
+    print("RESULT   clock-times in html", len(times))
+    ctx = collections.Counter()
+    for m in re.finditer(r'<(\w+)([^>]*)>\s*(?:[01]\d|2[0-3]):[0-5]\d\s*<', html):
+        cls = re.search(r'class="([^"]+)"', m.group(2))
+        ctx[(m.group(1), (cls.group(1) if cls else "")[:60])] += 1
+    print("RESULT   time wrappers", ctx.most_common(5))
+    links = collections.Counter(re.sub(r'\d+', 'N', h)[:70] for h in re.findall(r'href="([^"#]+)"', html) if re.search(r'programm|spielplan|film|kino', h, re.I))
+    print("RESULT   links", links.most_common(12))
