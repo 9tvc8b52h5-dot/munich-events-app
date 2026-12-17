@@ -1,20 +1,28 @@
-"""Temporary: find the CinemaxX Munich programme page through its sitemap."""
+"""Temporary: structure (not text) of the CinemaxX Munich programme page."""
+import collections
+import json
 import re
 
 import scrape
 
-root = scrape.fetch_allowed("https://www.cinemaxx.de/sitemap.xml")
-locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", root)
-print("RESULT sitemap entries", len(locs), "| sample", locs[:4])
-found = [u for u in locs if re.search(r"m(ue|ü|u)nchen", u, re.I)]
-print("RESULT munich urls in root", len(found), found[:10])
-children = [u for u in locs if u.endswith(".xml")][:8]
-for child in children:
+URL = "https://www.cinemaxx.de/kinoprogramm/munchen/jetzt-im-kino"
+html = scrape.fetch_allowed(URL)
+times = re.findall(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b", html)
+print("RESULT bytes", len(html), "clock-times", len(times), "| next_data", "__NEXT_DATA__" in html, "| nuxt", "__NUXT__" in html, "| apollo/redux", "__APOLLO" in html or "__INITIAL_STATE__" in html)
+types = collections.Counter()
+for block in re.findall(r'<script[^>]+application/ld\+json[^>]*>(.*?)</script>', html, re.S):
     try:
-        text = scrape.fetch_allowed(child)
-    except Exception as err:
-        print("RESULT child", child[-50:], "ERR", type(err).__name__)
+        data = json.loads(block)
+    except ValueError:
         continue
-    inner = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", text)
-    hits = [u for u in inner if re.search(r"m(ue|ü|u)nchen", u, re.I)]
-    print("RESULT child", child[-60:], len(inner), "munich", len(hits), hits[:8])
+    for item in (data if isinstance(data, list) else data.get("@graph", [data])):
+        if isinstance(item, dict):
+            types[str(item.get("@type"))] += 1
+print("RESULT jsonld", dict(types))
+print("RESULT keywords", {k: len(re.findall(k, html, re.I)) for k in ["showtime", "session", "performance", "vorstellung", "spielzeit", "data-film", "filmId", "cinemaId", "siteId"]})
+scripts = sorted(set(re.sub(r"[0-9a-f]{8,}", "H", s)[:90] for s in re.findall(r'<script[^>]+src="([^"]+)"', html)))
+print("RESULT scripts", scripts[:12])
+apis = sorted(set(re.sub(r"\d+", "N", a)[:100] for a in re.findall(r'["\'](/?(?:api|rest|graphql|odata)[\w/.\-?=&%]*)["\']', html, re.I)))
+print("RESULT api hints", apis[:12])
+links = collections.Counter(re.sub(r"[^/]+$", "X", h)[:70] for h in re.findall(r'href="(/(?:kinoprogramm|film|kino)[^"#?]*)"', html))
+print("RESULT links", links.most_common(8))
