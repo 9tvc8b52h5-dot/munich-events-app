@@ -470,6 +470,133 @@ def cinema_page(html, page_url):
     return films
 
 
+class Mathaeser(HTMLParser):
+    """Showtimes on mathaeser.de/mm/programm: a <section> per film, a day bar, a block per showtime."""
+
+    def __init__(self):
+        super().__init__()
+        self.films, self.film, self.perf, self.nav = [], None, None, None
+        self.field, self.in_title, self.depth = None, False, 0
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = (a.get("class") or "").split()
+        if tag == "div" and self.perf is not None:
+            self.depth += 1
+        if tag == "section" and "data-fsk" in a and "movie" in cls:
+            self.film = dict(title="", url="", fsk=a["data-fsk"], spec="", navs=[], perfs=[])
+            self.films.append(self.film)
+            self.perf = self.nav = self.field = None
+            self.in_title = False
+        elif self.film is None:
+            return
+        elif tag == "h2" and "hl--1" in cls and not self.film["title"]:
+            self.in_title = True
+        elif tag == "a" and self.in_title and a.get("href") and not self.film["url"]:
+            self.film["url"], self.field = a["href"], "title"
+        elif tag == "div" and "movie__specs-el" in cls:
+            self.field = "spec"
+        elif tag == "div" and "prog-nav__item" in cls and (a.get("data-index") or "").isdigit():
+            ids = [i for i in (a.get("data-performance-ids") or "").strip("[]").split(",") if i]
+            self.nav = dict(index=int(a["data-index"]), ids=ids, label="")
+            self.film["navs"].append(self.nav)
+        elif tag == "div" and "prog-nav__day" in cls and self.nav is not None:
+            self.field = "day"
+        elif tag == "div" and "prog2__cont" in cls and a.get("data-performance-id"):
+            self.perf = dict(id=a["data-performance-id"], time="", tech=[], version=[])
+            self.film["perfs"].append(self.perf)
+            self.depth = 1
+        elif self.perf is None:
+            return
+        elif tag == "a" and "prog2__time" in cls:
+            self.field = "time"
+        elif tag == "div" and "tech__icon" in cls:
+            self.perf["tech"].append("")
+            self.field = "tech"
+        elif tag == "a" and "buy__btn" in cls and a.get("data-version"):
+            try:
+                self.perf["version"] = [str(v).lower() for v in json.loads(a["data-version"])]
+            except ValueError:
+                pass
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.field in ("title", "time"):
+            self.field = None
+        elif tag == "h2":
+            self.in_title = False
+        elif tag == "div":
+            if self.field in ("day", "spec", "tech"):
+                self.field = None
+            if self.perf is not None:
+                self.depth -= 1
+                if self.depth <= 0:
+                    self.perf = None
+
+    def handle_data(self, data):
+        if self.field == "title":
+            self.film["title"] += data
+        elif self.field == "spec":
+            self.film["spec"] += data + " "
+        elif self.field == "day":
+            self.nav["label"] += data
+        elif self.field == "time":
+            self.perf["time"] += data
+        elif self.field == "tech":
+            self.perf["tech"][-1] += data
+
+
+MATHAESER_FORMATS = {"3d": "3D", "imax": "IMAX", "dolbycinema": "Dolby Cinema", "dbox": "D-BOX"}
+
+
+def mathaeser_day(label, index, today):
+    """The date of a day-bar entry: "Sa. 19.12." names it, "Heute" and "Morgen" count from today."""
+    found = re.search(r"(\d{1,2})\.(\d{1,2})\.", label)
+    if found:
+        day, month = int(found.group(1)), int(found.group(2))
+        try:
+            return dt.date(today.year + (1 if month < today.month - 6 else 0), month, day)
+        except ValueError:
+            pass
+    return today + dt.timedelta(days=index)
+
+
+def mathaeser_label(perf):
+    """Version of a showing, written the way the Cinema tab expects ("OV Englisch · Dolby Cinema", "3D", "2D")."""
+    tokens = set(perf["version"])
+    texts = [" ".join(t.split()) for t in perf["tech"] if t.strip()]
+    low = {t.lower() for t in texts} | tokens
+    kind = "OmU" if "omu" in low else "OV" if "ov" in low else ""
+    language = [t for t in texts if t.lower() not in ("ov", "omu")][:1]
+    formats = [name for key, name in MATHAESER_FORMATS.items() if key in tokens]
+    return " · ".join(filter(None, [" ".join(filter(None, [kind] + language))] + formats)) or "2D"
+
+
+def mathaeser_page(html, page_url, today):
+    parser = Mathaeser()
+    parser.feed(html)
+    late = lambda clock: (clock < "05:00", clock)  # after-midnight shows belong to the evening before
+    films = []
+    for raw in parser.films:
+        when = {ident: mathaeser_day(nav["label"], nav["index"], today).isoformat()
+                for nav in raw["navs"] for ident in nav["ids"]}
+        found = {}
+        for perf in raw["perfs"]:
+            clock = perf["time"].strip()
+            if perf["id"] in when and re.fullmatch(r"\d{1,2}:\d\d", clock):
+                found.setdefault(when[perf["id"]], {}).setdefault(mathaeser_label(perf), []).append(clock.zfill(5))
+        days = {}
+        for day in sorted(found):
+            groups = [[label, sorted(set(times), key=late)] for label, times in found[day].items()]
+            days[day] = sorted(groups, key=lambda group: late(group[1][0]))
+        title = " ".join(raw["title"].split())
+        if not title or not days:
+            continue
+        minutes = re.search(r"Dauer:\s*(\d+)", raw["spec"])
+        films.append(dict(title=title, url=urllib.parse.urljoin(page_url, raw["url"]), fsk=raw["fsk"],
+                          minutes=int(minutes.group(1)) if minutes else 0, days=days))
+    return films
+
+
 def older_data(theater, today):
     """The last known showtimes of a cinema whose page failed, without days that are over."""
     films = []
@@ -487,7 +614,9 @@ def read_cinemas(sites, previous, today):
         if number:
             time.sleep(2)  # be gentle with the site
         try:
-            films = cinema_page(fetch_allowed(site["url"]), site["url"])
+            html = fetch_allowed(site["url"])
+            films = (mathaeser_page(html, site["url"], today) if site.get("parser") == "mathaeser"
+                     else cinema_page(html, site["url"]))
             if not films:
                 raise ValueError("no showtimes found")
             theaters.append(dict(name=site["name"], url=site["url"], films=films))
