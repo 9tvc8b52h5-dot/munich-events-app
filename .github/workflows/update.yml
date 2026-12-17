@@ -7,6 +7,11 @@ on:
     - cron: '23 11 * * *'  # backup
     - cron: '5 5-21/2 * * *'  # every second hour: court hours only
   workflow_dispatch:
+    inputs:
+      only_tennis:
+        description: Refresh only the tennis court hours
+        type: boolean
+        default: false
   push:
     branches: [main]
 permissions:
@@ -23,7 +28,7 @@ jobs:
         env:
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
       - name: Fetch events
-        run: "python3 scrape.py ${{ github.event.schedule == '5 5-21/2 * * *' && '--tennis' || '' }}"
+        run: "python3 scrape.py ${{ (github.event.schedule == '5 5-21/2 * * *' || inputs.only_tennis) && '--tennis' || '' }}"
         env:
           TICKETMASTER_KEY: ${{ secrets.TICKETMASTER_KEY }}
           APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
