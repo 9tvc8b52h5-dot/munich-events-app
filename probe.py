@@ -20,14 +20,12 @@ def show(tag, text, limit=900):
 
 
 page = scrape.fetch_allowed("https://www.mathaeser.de/mm/programm")
-navs = [m.start() for m in re.finditer(r'<div class="prog-nav"', page)] or [m.start() for m in re.finditer(r'prog-nav__item" data-index="0"', page)]
-show("film sections (nav index-0 items):", str(len(navs)))
 shares = [m.start() for m in re.finditer(r"share\('facebook'", page)]
-show("share markers:", str(len(shares)))
-first_nav = navs[0]
-show("region before first nav:", skeleton(page[max(0, first_nav - 3200):first_nav]), 3200)
-second_nav = navs[1]
-last_cont_before = page.rfind('class="prog2__cont', 0, second_nav)
-show("between films (end of film 1 to nav of film 2):", skeleton(page[last_cont_before + 700:second_nav]), 2800)
-heads = re.findall(r"<h([1-4])([^>]*)>\s*(?:<a[^>]*>)?([^<]{3,60})<", page)
-show("headings sample:", str([(h[0], h[1][:40], h[2][:30]) for h in heads[:12]]), 1500)
+conts = [m.start() for m in re.finditer(r'class="prog2__cont', page)]
+show("films/shares:", f"{len(shares)} conts {len(conts)}")
+film1_first_cont = next(c for c in conts if c > shares[0])
+show("film 1 from share to first showtime:", skeleton(page[shares[0]:film1_first_cont]), 4500)
+before_second = max(c for c in conts if c < shares[1])
+show("end of film 1 to share of film 2:", skeleton(page[before_second + 800:shares[1]]), 1800)
+for m in list(re.finditer(r"FSK|Min\.?<|\d+ Min", page))[:2]:
+    show("meta context:", skeleton(page[max(0, m.start() - 300):m.start() + 120]), 500)
