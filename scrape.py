@@ -573,18 +573,28 @@ def eversports_hours(hall, today, now):
     return free, [names.get(court, court) for court in sorted(names)] or sorted(names)
 
 
-ETENNIS = re.compile(r'<div class="court[^"]*"[^>]*data-cid="(\d+)"|<div class="slot ([^"]*)" data-id="[^"]*" data-begin="(\d+)" data-size="(\d+)"')
+class Calendar(HTMLParser):
+    """eTennis booking page: a column per court (data-cid), free hours are slots marked "av"."""
+
+    def __init__(self):
+        super().__init__()
+        self.court, self.free = None, set()
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        classes = (a.get("class") or "").split()
+        if tag == "div" and "court" in classes and a.get("data-cid"):
+            self.court = a["data-cid"]
+        elif tag == "div" and "slot" in classes and "av" in classes and (a.get("data-begin") or "").isdigit():
+            begin, size = int(a["data-begin"]), int(a.get("data-size") or 1)
+            self.free.update((self.court, begin + 3600 * hour) for hour in range(size))
 
 
 def etennis_slots(html):
     """Free hours on an eTennis booking page: (court, start as unix time)."""
-    court, found = None, set()
-    for cid, classes, begin, size in ETENNIS.findall(html):
-        if cid:
-            court = cid
-        elif "av" in classes.split():
-            found.update((court, int(begin) + 3600 * hour) for hour in range(int(size)))
-    return found
+    calendar = Calendar()
+    calendar.feed(html)
+    return calendar.free
 
 
 def etennis_hours(hall, today, now):
