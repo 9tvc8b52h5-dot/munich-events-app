@@ -1,59 +1,25 @@
-"""Temporary: courts, open hours and booked slots per sport at the Haar widget (structure only)."""
+"""Temporary: why does the hammos arena reading find no free hours? Counts only."""
 import collections
-import json
+import datetime as dt
 import re
-import urllib.error
-import urllib.parse
-import urllib.request
 
 import scrape
 
-HOME = "https://www.eversports.de"
-SPORTS = [dict(id="433", name="Tennis", slug="tennis", uuid="b38729e9-69de-11e8-bdc6-02bd505aa7b2"),
-          dict(id="3247", name="Rebound Ace", slug="rebound-ace", uuid="bb7fb5c5-87fe-4378-a3fb-7adfe2b86162")]
-
-
-def flat(text, n):
-    return " ".join(str(text).split())[:n]
-
-
-def post(path, fields):
-    request = urllib.request.Request(HOME + path, data=urllib.parse.urlencode(fields).encode(), headers={
-        "User-Agent": scrape.UA, "X-Requested-With": "XMLHttpRequest", "Referer": "https://widget.eversports.com/w/hwhk63",
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8", "Accept": "text/html,*/*"})
-    return urllib.request.urlopen(request, timeout=60).read().decode("utf-8", "replace")
-
-
-widget = scrape.fetch("https://widget.eversports.com/w/hwhk63")
-print("RESULT all sport tabs:", re.findall(r"<li data-id='(\d+)' data-name=\"([^\"]+)\" data-slug=\"([^\"]+)\"", widget))
-
-for sport in SPORTS:
-    for days in ("14",):
-        fields = {"facilityShortId": "hwhk63", "date": "2026-12-18", "calendarDays": days, "collapseDays": "false"}
-        fields.update({f"sport[{k}]": v for k, v in sport.items()})
-        try:
-            html = post("/widget/api/booking/calendar/update", fields)
-        except Exception as err:
-            print("RESULT", sport["name"], "step1 error", type(err).__name__, getattr(err, "code", ""))
-            continue
-        dates = re.findall(r'<tbody data-date="([^"]+)"', html)
-        courts = re.findall(r'<tr[^>]*data-court="(\d+)"[^>]*>\s*(?:<[^>]+>\s*)*?<[^>]*court-name[^>]*>(.*?)</', html, re.S)
-        print("RESULT ====", sport["name"], "| calendarDays", days, "| days in grid", len(dates), dates[:2], dates[-1:], "| max-calendar-days",
-              re.findall(r'data-max-calendar-days="(\d+)"', html)[:1], "interface-days", re.findall(r'data-interface-days="(\d+)"', html)[:1])
-        print("RESULT courts:", [(c, flat(re.sub(r"<[^>]+>", " ", n), 40)) for c, n in courts[:10]])
-        ids = sorted(set(re.findall(r'data-court="(\d+)"', html)))
-        row = re.search(r'<tr[^>]*data-court="%s"[^>]*>' % ids[0], html) if ids else None
-        if row:
-            print("RESULT row tag |", flat(row.group(0), 200))
-            print("RESULT row start |", flat(html[row.end():row.end() + 1300], 1300))
-        hours = collections.Counter(re.findall(r'data-start="(\d{4})" data-end="\d{4}" data-open="(\w+)"', html))
-        print("RESULT open flags:", dict(collections.Counter(flag for (_, flag) in hours.elements())), "| distinct starts", len({s for s, _ in hours}),
-              sorted({s for s, _ in hours})[:3], sorted({s for s, _ in hours})[-2:])
-        query = urllib.parse.urlencode([("facilityId", "24105"), ("sport", sport["slug"]), ("startDate", "2026-12-18")] + [("courts[]", c) for c in ids])
-        try:
-            slots = json.loads(scrape.fetch(f"{HOME}/widget/api/slot?{query}"))["slots"]
-            per_day = collections.Counter(s["date"] for s in slots)
-            print("RESULT booked half-hour slots per day:", dict(sorted(per_day.items())), "| statuses", collections.Counter((s["present"], bool(s["booking"])) for s in slots))
-            print("RESULT sample start values:", sorted({s["start"] for s in slots})[:6], "| courts", sorted({s["court"] for s in slots}))
-        except Exception as err:
-            print("RESULT slot error", type(err).__name__, getattr(err, "code", ""), str(err)[:100])
+today = dt.datetime.now(scrape.TZ).date()
+total = 0
+for offset in range(0, 14, 1):
+    day = today + dt.timedelta(offset)
+    midnight = dt.datetime.combine(day, dt.time(0), scrape.TZ)
+    url = f"https://www.hammos-arena.com/reservierung?c=2631&d={int(midnight.timestamp())}"
+    html = scrape.fetch_allowed(url)
+    stamps = re.findall(r'data-dt="(\d+)"', html)
+    shown = sorted({dt.datetime.fromtimestamp(int(s), scrape.TZ).date().isoformat() for s in stamps})
+    classes = collections.Counter(re.findall(r'<div class="(slot[^"]*|pastSlot)" data-id', html) + re.findall(r'<div class="(pastSlot)"', html))
+    kinds = collections.Counter("av" if "av" in c.split() else "past" if c == "pastSlot" else "res" if "res" in c.split() else "other:" + c for c in classes.elements())
+    found = scrape.etennis_slots(html)
+    total += len(found)
+    print("RESULT", day, "| page days", shown, "| len", len(html), "| kinds", dict(kinds), "| etennis_slots", len(found))
+print("RESULT total free hours found", total)
+sample = scrape.fetch_allowed("https://www.hammos-arena.com/reservierung?c=2631")
+print("RESULT default page: av", len(re.findall(r'class="slot av', sample)), "| data-dt", len(re.findall(r'data-dt=', sample)), "| etennis_slots", len(scrape.etennis_slots(sample)))
+print("RESULT any text about login/closed:", re.findall(r"(?:Winterpause|geschlossen|Saison|nicht buchbar|angemeldet)[^<]{0,80}", sample)[:5])

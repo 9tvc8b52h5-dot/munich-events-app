@@ -4,6 +4,7 @@
 Standard library only. Reads the schema.org "Event" data that listing pages
 embed for search engines, and skips pages that robots.txt disallows.
 """
+import collections
 import datetime as dt
 import json
 import math
@@ -240,7 +241,11 @@ def same(a, b):
         words = [set(w for w in re.findall(r"\w+", e["title"].lower()) if len(w) > 3) for e in (a, b)]
         if words[0] & words[1]:
             return True
+    here, there = (set(re.findall(r"\w{4,}", e.get("venue", "").lower())) - {"münchen", "munich"} for e in (a, b))
+    elsewhere = here and there and not here & there
     short, long = sorted((re.findall(r"\w+", a["title"].lower()), re.findall(r"\w+", b["title"].lower())), key=len)
+    if elsewhere and (len(short) < 3 or (a["time"] and b["time"] and a["time"] != b["time"])):
+        return False
     return long[:len(short)] == short or (a["time"] == b["time"] and len(short) >= 3 and long[:3] == short[:3])
 
 
@@ -262,6 +267,11 @@ def merge(curated, scraped, old, failed, today):
     return sorted(events, key=lambda e: (e["start"], e["time"], e["title"]))
 
 
+def save(result):
+    with open(os.path.join(HERE, "events.json"), "w", encoding="utf-8") as f:
+        json.dump(result, f, ensure_ascii=False, indent=1)
+
+
 def main():
     offline = "--offline" in sys.argv
     today = dt.datetime.now(TZ).date()
@@ -273,9 +283,17 @@ def main():
             sys.exit(1)
         return
 
+    if "--tennis" in sys.argv:  # quick refresh of the court hours only
+        if not os.environ.get("APP_PASSWORD", "").strip():
+            print("Court hours are fetched only while the list is locked.")
+            return
+        previous["tennis"] = read_tennis(load("tennis.json", []), previous.get("tennis"), today)
+        save(previous)
+        return
+
+    locked = os.environ.get("APP_PASSWORD", "").strip()
     jobs = []
     if not offline:
-        locked = os.environ.get("APP_PASSWORD", "").strip()
         for source in load("sources.json", []):
             if source.get("private") and not locked:
                 continue  # for personal use only: never fetched while the site is open
@@ -301,10 +319,19 @@ def main():
         report.append(entry)
 
     events = merge(load("curated.json", []), scraped, previous["events"], failed, today)
-    with open(os.path.join(HERE, "events.json"), "w", encoding="utf-8") as f:
-        json.dump(dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"),
-                       sources=report, events=events), f, ensure_ascii=False, indent=1)
+    result = dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), sources=report, events=events)
+    if locked:  # showtimes are for personal use only, so they exist only inside the locked list
+        cinema = previous.get("cinema") if offline else read_cinemas(load("cinemas.json", []), previous.get("cinema"), today)
+        if cinema and cinema["theaters"]:
+            result["cinema"] = cinema
+        tennis = previous.get("tennis") if offline else read_tennis(load("tennis.json", []), previous.get("tennis"), today)
+        if tennis and tennis["halls"]:
+            result["tennis"] = tennis
+    save(result)
     print(f"Wrote {len(events)} events")
+    shown = collections.Counter(e["source"] for e in events)  # counts only: the log is public
+    for name in [n for n, _ in jobs] + ["curated"]:
+        print(f"In the list from {name}: {shown[name]} ({sum(e['major'] for e in events if e['source'] == name)} major)")
 
 
 class Listing(HTMLParser):
@@ -375,27 +402,230 @@ def microdata(html, source, page_url):
     return found
 
 
-def read_pages(source, today):
-    """Follow ?page=N until the listing passes the 14-day window."""
-    horizon = (today + dt.timedelta(days=DAYS_AHEAD)).isoformat()
-    found, seen = [], set()
-    for number in range(source.get("pages", 1)):
-        url = source["url"] + (f"?page={number}" if number else "")
-        page = microdata(fetch_allowed(url), source, url)
-        fresh = [e for e in page if (e["title"], e["start"], e["time"], e["venue"]) not in seen]
-        if not fresh:
-            break
-        seen.update((e["title"], e["start"], e["time"], e["venue"]) for e in fresh)
-        found += fresh
-        if max(e["start"] for e in fresh) > horizon:
-            break
-        time.sleep(2)  # be gentle with the site
+class Programme(HTMLParser):
+    """Showtimes on a kinoprogramm.com cinema page: an <article> per film, a <section> per day."""
+
+    def __init__(self):
+        super().__init__()
+        self.films, self.film, self.day, self.version, self.field = [], None, None, None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = a.get("class") or ""
+        if tag == "article" and "data-kino-week-film" in a:
+            self.film = dict(title="", url="", meta="", days={})
+            self.films.append(self.film)
+            self.day = self.version = None
+        elif self.film is None:
+            return
+        elif tag == "a" and "text-lg" in cls and a.get("href") and not self.film["title"]:
+            self.film["url"], self.field = a["href"], "title"
+        elif tag == "p" and self.day is None and self.film["title"] and not self.film["meta"]:
+            self.field = "meta"
+        elif tag == "section" and a.get("data-kino-week-day"):
+            self.day = self.film["days"].setdefault(a["data-kino-week-day"], [])
+            self.version = None
+        elif tag == "div" and a.get("data-kino-week-version") and self.day is not None:
+            self.version = ["", []]  # label, times
+            self.day.append(self.version)
+        elif tag == "p" and self.version is not None and not self.version[0]:
+            self.field = "label"
+        elif tag == "span" and "kino-week-time" in cls and self.version is not None:
+            self.field = "time"
+
+    def handle_endtag(self, tag):
+        if tag in ("a", "p", "span"):
+            self.field = None
+        elif tag == "article":
+            self.film = self.day = self.version = None
+
+    def handle_data(self, data):
+        if self.field == "title":
+            self.film["title"] += data
+        elif self.field == "meta":
+            self.film["meta"] += data
+        elif self.field == "label":
+            self.version[0] += data
+        elif self.field == "time" and data.strip():
+            self.version[1].append(data.strip())
+
+
+def cinema_page(html, page_url):
+    parser = Programme()
+    parser.feed(html)
+    films = []
+    for raw in parser.films:
+        days = {}
+        for day, versions in raw["days"].items():
+            groups = [[" ".join(label.split()), times] for label, times in versions if times]
+            if groups:
+                days[day] = groups
+        title = " ".join(raw["title"].split())
+        if not title or not days:
+            continue
+        fsk, minutes = re.search(r"FSK\s*(\S+)", raw["meta"]), re.search(r"(\d+)\s*Min", raw["meta"])
+        films.append(dict(title=title, url=urllib.parse.urljoin(page_url, raw["url"]),
+                          fsk=fsk.group(1) if fsk else "", minutes=int(minutes.group(1)) if minutes else 0,
+                          days=days))
+    return films
+
+
+def older_data(theater, today):
+    """The last known showtimes of a cinema whose page failed, without days that are over."""
+    films = []
+    for film in theater["films"]:
+        days = {d: v for d, v in film["days"].items() if d >= today.isoformat()}
+        if days:
+            films.append(dict(film, days=days))
+    return dict(theater, films=films, stale=True) if films else None
+
+
+def read_cinemas(sites, previous, today):
+    old = {t["name"]: t for t in (previous or {}).get("theaters", [])}
+    theaters = []
+    for number, site in enumerate(sites):
+        if number:
+            time.sleep(2)  # be gentle with the site
+        try:
+            films = cinema_page(fetch_allowed(site["url"]), site["url"])
+            if not films:
+                raise ValueError("no showtimes found")
+            theaters.append(dict(name=site["name"], url=site["url"], films=films))
+            print(f"Cinema {site['name']}: {len(films)} films, "
+                  f"{sum(len(t) for f in films for g in f['days'].values() for _, t in g)} showtimes")
+        except Exception as err:  # one broken page must not stop the others
+            note = type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
+            kept = older_data(old[site["name"]], today) if site["name"] in old else None
+            print(f"::warning::Cinema {site['name']}: no showtimes. {note}" + (" Keeping older data." if kept else ""))
+            if kept:
+                theaters.append(kept)
+    return dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), theaters=theaters)
+
+
+def post(url, fields, referer):
+    if not allowed(url):
+        raise PermissionError("blocked by robots.txt")
+    request = urllib.request.Request(url, data=urllib.parse.urlencode(fields).encode(), headers={
+        "User-Agent": UA, "X-Requested-With": "XMLHttpRequest", "Referer": referer, "Accept": "text/html,*/*",
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read(5_000_000).decode("utf-8", "replace")
+
+
+class Grid(HTMLParser):
+    """Court calendar of an Eversports booking widget: a <tbody> per day, a cell per court and hour."""
+
+    def __init__(self):
+        super().__init__()
+        self.day = self.court = None
+        self.cells, self.names, self.naming = [], {}, False
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "tbody" and a.get("data-date"):
+            self.day = a["data-date"]
+        if a.get("data-court"):
+            self.court = a["data-court"]
+        if "court-name" in (a.get("class") or "") and self.court:
+            self.naming, self.names[self.court] = True, ""
+        if tag == "td" and a.get("data-start") and a.get("data-end") and self.day and self.court:
+            self.cells.append((a.get("data-date") or self.day, self.court, a["data-start"], a.get("data-open") == "true"))
+
+    def handle_endtag(self, tag):
+        self.naming = False
+
+    def handle_data(self, data):
+        if self.naming:
+            self.names[self.court] += data
+
+
+def free_hours(cells, booked, now):
+    """Hours without a booking. cells: (date, court, 'HHMM', open); booked: (date, court, 'HHMM') half hours."""
+    free = collections.defaultdict(collections.Counter)
+    for date, court, begin, is_open in cells:
+        if not is_open or (date, court, begin) in booked or (date, court, begin[:2] + "30") in booked:
+            continue
+        if dt.datetime.combine(dt.date.fromisoformat(date), dt.time(int(begin[:2]), int(begin[2:])), TZ) <= now:
+            continue
+        free[date][f"{begin[:2]}:{begin[2:]}"] += 1
+    return free
+
+
+def eversports_hours(hall, today, now):
+    home, short, sport = "https://www.eversports.de", hall["facility"], hall["sport"]
+    free, names = collections.defaultdict(collections.Counter), {}
+    for week in (0, 7):  # the widget shows seven days at a time
+        start = (today + dt.timedelta(week)).isoformat()
+        fields = {"facilityShortId": short, "date": start, "calendarDays": "7", "collapseDays": "false"}
+        fields.update({f"sport[{key}]": value for key, value in sport.items()})
+        grid = Grid()
+        grid.feed(post(home + "/widget/api/booking/calendar/update", fields, f"https://widget.eversports.com/w/{short}"))
+        courts = sorted({court for _, court, _, _ in grid.cells})
+        if not courts:
+            raise ValueError("no courts in the calendar")
+        query = urllib.parse.urlencode([("facilityId", hall["facility_id"]), ("sport", sport["slug"]), ("startDate", start)]
+                                       + [("courts[]", court) for court in courts])
+        booked = {(s["date"], str(s["court"]), s["start"]) for s in json.loads(fetch_allowed(f"{home}/widget/api/slot?{query}"))["slots"]}
+        names.update({court: " ".join(name.split()) for court, name in grid.names.items()})
+        for date, counts in free_hours(grid.cells, booked, now).items():
+            free[date].update(counts)
+        time.sleep(1)
+    return free, [names.get(court, court) for court in sorted(names)] or sorted(names)
+
+
+ETENNIS = re.compile(r'<div class="court[^"]*"[^>]*data-cid="(\d+)"|<div class="slot ([^"]*)" data-id="[^"]*" data-begin="(\d+)" data-size="(\d+)"')
+
+
+def etennis_slots(html):
+    """Free hours on an eTennis booking page: (court, start as unix time)."""
+    court, found = None, set()
+    for cid, classes, begin, size in ETENNIS.findall(html):
+        if cid:
+            court = cid
+        elif "av" in classes.split():
+            found.update((court, int(begin) + 3600 * hour) for hour in range(int(size)))
     return found
+
+
+def etennis_hours(hall, today, now):
+    slots = set()
+    for offset in range(DAYS_AHEAD):
+        midnight = dt.datetime.combine(today + dt.timedelta(offset), dt.time(0), TZ)
+        slots |= etennis_slots(fetch_allowed(f"{hall['site']}/reservierung?c={hall['calendar']}&d={int(midnight.timestamp())}"))
+        time.sleep(1.5)
+    free, last = collections.defaultdict(collections.Counter), today + dt.timedelta(DAYS_AHEAD - 1)
+    for _, begin in slots:
+        start = dt.datetime.fromtimestamp(begin, TZ)
+        if start > now and start.date() <= last:
+            free[start.date().isoformat()][start.strftime("%H:%M")] += 1
+    return free, []
+
+
+def read_tennis(halls, previous, today):
+    now = dt.datetime.now(TZ)
+    old = {h["name"]: h for h in (previous or {}).get("halls", [])}
+    result = []
+    for hall in halls:
+        entry = {key: value for key, value in hall.items() if key not in ("kind", "facility", "facility_id", "sport", "site", "calendar")}
+        entry["live"] = hall["kind"] in ("eversports", "etennis")
+        if entry["live"]:
+            try:
+                free, courts = (eversports_hours if hall["kind"] == "eversports" else etennis_hours)(hall, today, now)
+                entry["days"] = {date: sorted(counts.items()) for date, counts in sorted(free.items())}
+                print(f"Tennis {hall['name']}: {sum(len(v) for v in entry['days'].values())} free hours on {len(entry['days'])} days"
+                      + (f", courts: {', '.join(courts)}" if courts else ""))
+            except Exception as err:  # one broken calendar must not stop the others
+                note = type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
+                kept = {d: v for d, v in old.get(hall["name"], {}).get("days", {}).items() if d >= today.isoformat()}
+                print(f"::warning::Tennis {hall['name']}: no hours. {note}" + (" Keeping older data." if kept else ""))
+                entry["days"], entry["stale" if kept else "failed"] = kept, True
+        result.append(entry)
+    return dict(updated=now.isoformat(timespec="minutes"), halls=result)
 
 
 def read_source(source, today):
     if source.get("format") == "microdata":
-        return read_pages(source, today)
+        return microdata(fetch_allowed(source["url"]), source, source["url"])
     if source.get("format") == "infranode":
         return infranode(fetch_allowed(source["url"]), source)
     return [event for url in page_urls(source["url"], today)
