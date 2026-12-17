@@ -1,21 +1,28 @@
-"""Temporary: does CinemaxX's robots.txt allow its data service, and how do its scripts call it?"""
+"""Temporary: which data services do the CinemaxX film pages call for showtimes?"""
 import re
-import urllib.request
+import time
 
 import scrape
 
-request = urllib.request.Request("https://www.cinemaxx.de/robots.txt", headers={"User-Agent": scrape.UA})
-with urllib.request.urlopen(request, timeout=30) as response:
-    body = response.read(20000).decode("utf-8", "replace")
-rules = [l.strip() for l in body.splitlines() if l.strip() and not l.startswith("#")]
-print("RESULT robots rules", len(rules), "|", " ; ".join(rules)[:900])
-for path in ["/api/films", "/api/ShowingListings/screenAttributeColorRules/", "/kinoprogramm/munchen/jetzt-im-kino"]:
-    print("RESULT allowed", path, scrape.allowed("https://www.cinemaxx.de" + path))
-html = scrape.fetch_allowed("https://www.cinemaxx.de/kinoprogramm/munchen/jetzt-im-kino")
-for url in sorted(set(re.findall(r'<script[^>]+src="(https://www\.cinemaxx\.de/_next/static/[^"]+\.js)"', html))):
-    name = url.rsplit("/", 1)[-1]
-    if not (name.startswith("1793-") or name.startswith("_app-")):
-        continue
-    text = scrape.fetch_allowed(url)
-    for m in list(re.finditer(r'/api/(?:films|ShowingListings)[^"\'`]*', text))[:3]:
-        print("RESULT code", name[:12], re.sub(r"\s+", " ", text[max(0, m.start() - 260):m.end() + 260]))
+root = scrape.fetch_allowed("https://www.cinemaxx.de/sitemap.xml")
+films = [u for u in re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", root) if "/film/" in u]
+print("RESULT film pages in sitemap", len(films))
+pages = ["https://www.cinemaxx.de/kinoprogramm/munchen/jetzt-im-kino", films[0]]
+seen, found = set(), {}
+for page in pages:
+    html = scrape.fetch_allowed(page)
+    print("RESULT page", page[-50:], "bytes", len(html), "clock-times", len(re.findall(r"\b(?:[01]\d|2[0-3]):[0-5]\d\b", html)))
+    for url in sorted(set(re.findall(r'(?:src|href)="(https://www\.cinemaxx\.de/_next/static/[^"]+\.js)"', html))):
+        if url in seen:
+            continue
+        seen.add(url)
+        try:
+            text = scrape.fetch_allowed(url)
+        except Exception:
+            continue
+        for m in re.finditer(r'["\'`]((?:https?://[\w.-]+)?/api/[A-Za-z0-9_/\-{}.$?=&:%]*)', text):
+            found.setdefault(re.sub(r"\d{3,}", "N", m.group(1))[:150], url.rsplit("/", 1)[-1][:22])
+        time.sleep(0.2)
+print("RESULT scripts scanned", len(seen), "| api paths", len(found))
+for value, origin in sorted(found.items())[:60]:
+    print("RESULT api", value, "<-", origin)
