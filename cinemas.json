@@ -1,5 +1,5 @@
 [
- {"name": "Mathäser Filmpalast", "url": "https://www.kinoprogramm.com/kino/muenchen/mathaeser-filmpalast-54158"},
+ {"name": "Mathäser Filmpalast", "url": "https://www.mathaeser.de/mm/programm", "parser": "mathaeser"},
  {"name": "CinemaxX", "url": "https://www.kinoprogramm.com/kino/muenchen/cinemaxx-33802"},
  {"name": "Royal Filmpalast", "url": "https://www.kinoprogramm.com/kino/muenchen/royal-filmpalast-32892"},
  {"name": "Gloria-Palast", "url": "https://www.kinoprogramm.com/kino/muenchen/gloriapalast-32885"},
