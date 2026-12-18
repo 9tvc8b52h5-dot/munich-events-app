@@ -9,4 +9,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Open the saved list (counts only are printed)
+        run: node lock.mjs open
+        env:
+          APP_PASSWORD: ${{ secrets.APP_PASSWORD }}
       - run: python3 probe.py
