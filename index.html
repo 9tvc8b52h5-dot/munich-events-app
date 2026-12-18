@@ -31,6 +31,7 @@ section { margin-top:28px; }
 .brand img { width:52px; height:52px; border-radius:13px; }
 .brand h1 { margin:0; }
 .stamp { color:var(--dim); font-size:13px; margin:0 0 14px; }
+.stamp a { color:#79b8f4; text-decoration:none; }
 .chips { display:flex; flex-wrap:wrap; gap:8px; }
 .chips button { font:700 14px var(--display); color:var(--chalk); background:var(--steel); border:0; border-radius:99px; padding:8px 14px; }
 .chips button[aria-pressed="true"] { background:var(--blue); color:#0b1520; }
@@ -205,8 +206,14 @@ function renderCinema() {
   const total = sorted.reduce((n, film) => n + count(film, () => true), 0);
   const note = el('p', 'stamp', cards.length ? cards.length + (cards.length === 1 ? ' film · ' : ' films · ') + total + ' showings'
                                               : 'No showings match these filters.');
-  const credit = el('p', 'stamp', 'Showtimes from kinoprogramm.com, updated ' + short(data.cinema.updated.slice(0, 10)) + '. Check times before you go.');
-  $('list').replaceChildren(note, ...cards, credit);
+  const credit = el('p', 'stamp', 'Showtimes from the cinemas\u2019 own websites, updated ' + short(data.cinema.updated.slice(0, 10)) + '. Check times before you go.');
+  const programmes = el('p', 'stamp', 'Full programme: ');
+  (data.cinema.links || []).forEach((site, number) => {
+    const link = el('a', '', site.name);
+    link.href = site.url; link.target = '_blank'; link.rel = 'noopener';
+    programmes.append(number ? ' \u00b7 ' : '', link);
+  });
+  $('list').replaceChildren(note, ...cards, credit, ...(data.cinema.links && data.cinema.links.length ? [programmes] : []));
 }
 
 const addDays = (day, n) => {

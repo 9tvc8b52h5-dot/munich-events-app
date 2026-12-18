@@ -1,10 +1,6 @@
 [
  {"name": "Mathäser Filmpalast", "url": "https://www.mathaeser.de/mm/programm", "parser": "mathaeser"},
- {"name": "CinemaxX", "url": "https://www.kinoprogramm.com/kino/muenchen/cinemaxx-33802"},
- {"name": "Royal Filmpalast", "url": "https://www.kinoprogramm.com/kino/muenchen/royal-filmpalast-32892"},
- {"name": "Gloria-Palast", "url": "https://www.kinoprogramm.com/kino/muenchen/gloriapalast-32885"},
- {"name": "Astor Film Lounge im Arri", "url": "https://www.kinoprogramm.com/kino/muenchen/astor-film-lounge-im-arri-32867"},
- {"name": "Cinema", "url": "https://www.kinoprogramm.com/kino/muenchen/cinema-32869"},
- {"name": "Museum-Lichtspiele", "url": "https://www.kinoprogramm.com/kino/muenchen/museumlichtspiele-32866"},
- {"name": "Neues Rottmann", "url": "https://www.kinoprogramm.com/kino/muenchen/neues-rottmann-32863"}
+ {"name": "City-Atelier Kinos", "url": "https://www.city-kinos.de/", "parser": "link"},
+ {"name": "CinemaxX", "url": "https://www.cinemaxx.de/kinoprogramm/munchen/jetzt-im-kino", "parser": "link"},
+ {"name": "Museum-Lichtspiele", "url": "https://www.museum-lichtspiele.de/", "parser": "museum", "link": "https://www.museum-lichtspiele.de/programm?filter=all"}
 ]
