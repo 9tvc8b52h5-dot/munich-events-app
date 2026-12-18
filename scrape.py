@@ -611,6 +611,55 @@ def mathaeser_page(html, page_url, today):
     return films
 
 
+class Museum(HTMLParser):
+    """"Heute im Programm" on museum-lichtspiele.de: a poster block per film with its showtimes for today."""
+
+    def __init__(self):
+        super().__init__()
+        self.films, self.film, self.field = [], None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        cls = (a.get("class") or "").split()
+        if tag == "div" and "movieSlide" in cls:
+            self.film = dict(url="", label="", times=[])
+            self.films.append(self.film)
+        elif self.film is None:
+            return
+        elif tag == "a" and "/detail/" in (a.get("href") or "") and not self.film["url"]:
+            self.film["url"] = a["href"]
+        elif tag == "div" and "movie-tec-icon" in cls:
+            self.field = "label"
+        elif tag == "a" and "playingTime" in cls:
+            self.field = "time"
+
+    def handle_endtag(self, tag):
+        if tag in ("a", "div"):
+            self.field = None
+
+    def handle_data(self, data):
+        if self.field == "label":
+            self.film["label"] += data
+        elif self.field == "time" and data.strip():
+            self.film["times"].append(data.strip())
+
+
+def museum_page(html, page_url, today):
+    parser = Museum()
+    parser.feed(html)
+    found = {}
+    for raw in parser.films:
+        slug = urllib.parse.unquote(raw["url"].rstrip("/").rsplit("/", 1)[-1])
+        title = " ".join(re.sub(r"\s*\((?:OV|OmU|OmeU|OMU|DF)[^)]*\)\s*$", "", slug, flags=re.I).split())
+        times = sorted({t.zfill(5) for t in raw["times"] if re.fullmatch(r"\d{1,2}:\d\d", t)})
+        if title and times:
+            label = " ".join(raw["label"].split()) or "2D"
+            film = found.setdefault(title.lower(), dict(title=title, url=urllib.parse.urljoin(page_url, raw["url"]),
+                                                        fsk="", minutes=0, days={today.isoformat(): []}))
+            film["days"][today.isoformat()].append([label, times])
+    return list(found.values())
+
+
 def older_data(theater, today):
     """The last known showtimes of a cinema whose page failed, without days that are over."""
     films = []
@@ -627,9 +676,13 @@ def read_cinemas(sites, previous, today):
     for number, site in enumerate(sites):
         if number:
             time.sleep(2)  # be gentle with the site
+        kind = site.get("parser")
         try:
+            if kind == "link":  # no page a program can read: keep what is known and link to the cinema
+                raise LookupError("not read automatically")
             html = fetch_allowed(site["url"])
-            films = (mathaeser_page(html, site["url"], today) if site.get("parser") == "mathaeser"
+            films = (mathaeser_page(html, site["url"], today) if kind == "mathaeser"
+                     else museum_page(html, site["url"], today) if kind == "museum"
                      else cinema_page(html, site["url"]))
             if not films:
                 raise ValueError("no showtimes found")
@@ -637,12 +690,16 @@ def read_cinemas(sites, previous, today):
             print(f"Cinema {site['name']}: {len(films)} films, "
                   f"{sum(len(t) for f in films for g in f['days'].values() for _, t in g)} showtimes")
         except Exception as err:  # one broken page must not stop the others
-            note = type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
             kept = older_data(old[site["name"]], today) if site["name"] in old else None
-            print(f"::warning::Cinema {site['name']}: no showtimes. {note}" + (" Keeping older data." if kept else ""))
+            if kind == "link":
+                print(f"Cinema {site['name']}: not read automatically." + (" Showing older data." if kept else ""))
+            else:
+                note = type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
+                print(f"::warning::Cinema {site['name']}: no showtimes. {note}" + (" Keeping older data." if kept else ""))
             if kept:
                 theaters.append(kept)
-    return dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), theaters=theaters)
+    links = [dict(name=s["name"], url=s.get("link") or s["url"]) for s in sites]
+    return dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), theaters=theaters, links=links)
 
 
 def post(url, fields, referer):
