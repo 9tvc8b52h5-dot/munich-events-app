@@ -548,16 +548,31 @@ class Mathaeser(HTMLParser):
 MATHAESER_FORMATS = {"3d": "3D", "imax": "IMAX", "dolbycinema": "Dolby Cinema", "dbox": "D-BOX"}
 
 
-def mathaeser_day(label, index, today):
-    """The date of a day-bar entry: "Sa. 19.12." names it, "Heute" and "Morgen" count from today."""
-    found = re.search(r"(\d{1,2})\.(\d{1,2})\.", label)
-    if found:
-        day, month = int(found.group(1)), int(found.group(2))
-        try:
-            return dt.date(today.year + (1 if month < today.month - 6 else 0), month, day)
-        except ValueError:
-            pass
-    return today + dt.timedelta(days=index)
+def mathaeser_days(navs, today):
+    """Dates of one film's day bar. "Sa. 19.12." names its date, "Heute" and "Morgen" count from today, and an
+    entry with neither follows the one before. (The index numbers run through the whole page, so they say nothing.)"""
+    resolved, previous = [], None
+    for nav in navs:
+        label = " ".join(nav["label"].split()).lower()
+        found, day = re.search(r"(\d{1,2})\.(\d{1,2})\.", label), None
+        if found:
+            try:
+                day = dt.date(today.year + (1 if int(found.group(2)) < today.month - 6 else 0),
+                              int(found.group(2)), int(found.group(1)))
+            except ValueError:
+                pass
+        elif label.startswith("heute"):
+            day = today
+        elif label.startswith("übermorgen"):
+            day = today + dt.timedelta(days=2)
+        elif label.startswith("morgen"):
+            day = today + dt.timedelta(days=1)
+        elif previous:
+            day = previous + dt.timedelta(days=1)
+        if day:
+            resolved.append((nav, day))
+            previous = day
+    return resolved
 
 
 def mathaeser_label(perf):
@@ -577,8 +592,7 @@ def mathaeser_page(html, page_url, today):
     late = lambda clock: (clock < "05:00", clock)  # after-midnight shows belong to the evening before
     films = []
     for raw in parser.films:
-        when = {ident: mathaeser_day(nav["label"], nav["index"], today).isoformat()
-                for nav in raw["navs"] for ident in nav["ids"]}
+        when = {ident: day.isoformat() for nav, day in mathaeser_days(raw["navs"], today) for ident in nav["ids"]}
         found = {}
         for perf in raw["perfs"]:
             clock = perf["time"].strip()
