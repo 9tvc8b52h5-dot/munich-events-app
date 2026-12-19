@@ -1,28 +1,41 @@
-"""Temporary: find muenchen.de's exhibition listing and check the markup. Counts and path shapes only."""
+"""Temporary: what are the 100 entries on muenchen.de's exhibition list? Counts only, no titles or venues."""
 import collections, re, sys, time
 sys.path.insert(0, ".")
 import scrape
 
-BASE = "https://www.muenchen.de"
-hub = scrape.fetch_allowed(BASE + "/veranstaltungen/event")
-print("RESULT hub bytes", len(hub), "| itemtype Event", hub.count("schema.org/Event"))
-paths = collections.Counter(re.sub(r"[?#].*", "", p) for p in re.findall(r'href="((?:https://www\.muenchen\.de)?/veranstaltungen[^"]*)"', hub))
-short = sorted({re.sub(r"^https://www\.muenchen\.de", "", p) for p in paths if p.count("/") <= 4})
-print("RESULT hub paths (up to 4 segments):", len(short), short[:60])
-words = sorted({p for p in re.findall(r'/veranstaltungen/[a-z0-9/-]*(?:ausstell|museum|kunst)[a-z0-9/-]*', hub)})
-print("RESULT hub paths mentioning ausstell/museum/kunst:", words[:20])
-
-guesses = ["/veranstaltungen/event/ausstellungen", "/veranstaltungen/event/ausstellung", "/veranstaltungen/event/museen", "/veranstaltungen/event/kunst-ausstellungen",
-           "/veranstaltungen/event/kunst-und-ausstellungen", "/veranstaltungen/ausstellungen", "/veranstaltungen/event/museen-ausstellungen"]
-for guess in words[:3] + guesses:
+URL = "https://www.muenchen.de/veranstaltungen/event/ausstellungen"
+html = scrape.fetch_allowed(URL)
+lst = scrape.Listing(); lst.feed(html)
+items = lst.items
+print("RESULT items", len(items), "| with startDate", sum(1 for i in items if i.get("startDate")), "| with endDate", sum(1 for i in items if i.get("endDate")),
+      "| with sessions", sum(1 for i in items if i["sessions"]), "| sessions per item", collections.Counter(len(i["sessions"]) for i in items).most_common(6))
+spans = collections.Counter()
+for i in items:
+    s, e = i.get("startDate"), i.get("endDate")
+    if s and e:
+        d = (scrape.dt.date.fromisoformat(e) - scrape.dt.date.fromisoformat(s)).days
+        spans["0" if d == 0 else "1-7" if d <= 7 else "8-31" if d <= 31 else "32-120" if d <= 120 else ">120"] += 1
+    else:
+        spans["missing"] += 1
+print("RESULT raw startDate..endDate span buckets (days)", dict(spans))
+titles = collections.Counter(" ".join(i["name"].lower().split()) for i in items)
+print("RESULT distinct titles", len(titles), "| titles listed more than once", sum(1 for n in titles.values() if n > 1), "| max repeats", max(titles.values()))
+print("RESULT distinct venues", len({" ".join(i["location"].split()) for i in items}))
+starts = sorted(i.get("startDate", "") for i in items)
+print("RESULT startDate range", starts[0], starts[-1], "| distinct start days", len(set(starts)))
+kinds = collections.Counter()
+for i in items:
+    n = i["name"].lower()
+    kinds["tour/workshop/talk"] += bool(re.search(r"führung|rundgang|workshop|vortrag|gespräch|lesung|kurs|familien|kinder|tour", n))
+    kinds["opening"] += bool(re.search(r"vernissage|eröffnung|finissage", n))
+print("RESULT title kinds", dict(kinds))
+print("RESULT page markers", {k: len(re.findall(p, html)) for k, p in {"rel next": r'rel="next"', "page=": r'[?&]page=\d+', "seite=": r'seite=\d+', "weitere": r'(?i)mehr laden|weitere|load more'}.items()})
+for query in ("?page=2", "?seite=2"):
     time.sleep(2)
     try:
-        html = scrape.fetch_allowed(BASE + guess)
+        h2 = scrape.fetch_allowed(URL + query)
     except Exception as err:
-        print("RESULT", guess, "->", type(err).__name__, getattr(err, "code", ""))
-        continue
-    found = scrape.microdata(html, dict(name="p", category="Exhibition", whole_run=True), BASE + guess)
-    spans = [(scrape.dt.date.fromisoformat(e["end"]) - scrape.dt.date.fromisoformat(e["start"])).days for e in found]
-    print("RESULT", guess, "| bytes", len(html), "| itemtype Event", html.count("schema.org/Event"), "| events read", len(found),
-          "| with venue", sum(1 for e in found if e["venue"]), "| ranges >0 days", sum(1 for d in spans if d > 0), "| longest", max(spans or [0]),
-          "| pagination hints", len(re.findall(r'rel="next"|[?&]page=\d+|seite=\d+', html)))
+        print("RESULT", query, "->", type(err).__name__, getattr(err, "code", "")); continue
+    l2 = scrape.Listing(); l2.feed(h2)
+    t2 = {" ".join(i["name"].lower().split()) for i in l2.items}
+    print("RESULT", query, "items", len(l2.items), "| titles not on page 1", len(t2 - set(titles)))
