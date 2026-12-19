@@ -179,7 +179,7 @@ function renderCinema() {
       if (!groups.length) continue;
       const key = sameFilm(film.title);
       if (!films.has(key)) films.set(key, { ...film, where: [] });
-      films.get(key).where.push({ name: site.name, stale: site.stale, groups });
+      films.get(key).where.push({ name: site.name, stale: site.stale, groups, ovOnly: (site.ovOnly || []).includes(cinemaDay) });
     }
   }
   const live = time => cinemaDay !== today || time >= clock();
@@ -194,6 +194,7 @@ function renderCinema() {
     box.append(title, el('div', 'meta', [film.fsk && 'FSK ' + film.fsk, film.minutes && film.minutes + ' min'].filter(Boolean).join(' · ')));
     for (const place of film.where) {
       box.append(el('div', 'where', place.name + (place.stale ? ' (older data)' : '')));
+      if (place.ovOnly) box.append(el('div', 'ver', 'Original-version list only: German showings of this day are not included.'));
       for (const [label, times] of place.groups) {
         box.append(el('div', isOriginal(label) ? 'ver ov' : 'ver', label));
         const row = el('div', 'times');
@@ -206,7 +207,12 @@ function renderCinema() {
   const total = sorted.reduce((n, film) => n + count(film, () => true), 0);
   const note = el('p', 'stamp', cards.length ? cards.length + (cards.length === 1 ? ' film · ' : ' films · ') + total + ' showings'
                                               : 'No showings match these filters.');
-  const credit = el('p', 'stamp', 'Showtimes from the cinemas\u2019 own websites, updated ' + short(data.cinema.updated.slice(0, 10)) + '. Check times before you go.');
+  const credit = el('p', 'stamp', 'Showtimes from the cinemas\u2019 own websites, updated ' + short(data.cinema.updated.slice(0, 10)) + '. Check times before you go. ');
+  if (data.cinema.ovSource) {
+    const source = el('a', '', data.cinema.ovSource.name);
+    source.href = data.cinema.ovSource.url; source.target = '_blank'; source.rel = 'noopener';
+    credit.append('Original-version showings (OV, OmU) for other days and cinemas: ', source, '. German-language showings are not on that list.');
+  }
   const programmes = el('p', 'stamp', 'Full programme: ');
   (data.cinema.links || []).forEach((site, number) => {
     const link = el('a', '', site.name);

@@ -2,5 +2,7 @@
  {"name": "Mathäser Filmpalast", "url": "https://www.mathaeser.de/mm/programm", "parser": "mathaeser"},
  {"name": "City-Atelier Kinos", "url": "https://www.city-kinos.de/", "parser": "link"},
  {"name": "CinemaxX", "url": "https://www.cinemaxx.de/kinoprogramm/munchen/jetzt-im-kino", "parser": "link"},
- {"name": "Museum-Lichtspiele", "url": "https://www.museum-lichtspiele.de/", "parser": "museum", "link": "https://www.museum-lichtspiele.de/programm?filter=all"}
+ {"name": "Museum-Lichtspiele", "url": "https://www.museum-lichtspiele.de/", "parser": "museum", "link": "https://www.museum-lichtspiele.de/programm?filter=all"},
+ {"name": "artechock.de Originalton", "url": "https://www.artechock.de/film/muenchen/oton.htm", "parser": "artechock",
+  "names": {"Mathäser": "Mathäser Filmpalast", "City-Atelier": "City-Atelier Kinos", "Museum Lichtspiele": "Museum-Lichtspiele"}}
 ]

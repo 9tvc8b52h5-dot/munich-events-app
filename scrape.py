@@ -43,14 +43,26 @@ def load(name, default):
         return default
 
 
+def decode(body, header_charset):
+    """The charset of the HTTP header; without one the page's own <meta charset> (artechock.de sends no header
+    charset and writes ISO-8859-1), else UTF-8."""
+    charset = header_charset
+    if not charset:
+        meta = re.search(rb"<meta[^>]+charset=[\"']?\s*([A-Za-z0-9_-]+)", body[:4096], re.I)
+        charset = meta.group(1).decode("ascii") if meta else "utf-8"
+    try:
+        return body.decode(charset, "replace")
+    except LookupError:  # a charset name Python does not know
+        return body.decode("utf-8", "replace")
+
+
 def fetch(url):
     request = urllib.request.Request(url, headers={
         "User-Agent": UA, "Accept-Language": "de,en", "Accept": "text/html,application/json,*/*"})
     for attempt in (1, 2):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
-                charset = response.headers.get_content_charset() or "utf-8"
-                return response.read(5_000_000).decode(charset, "replace")
+                return decode(response.read(5_000_000), response.headers.get_content_charset())
         except TimeoutError:  # slow sites get one more try
             if attempt == 2:
                 raise
@@ -660,6 +672,180 @@ def museum_page(html, page_url, today):
     return list(found.values())
 
 
+ARTECHOCK_WEEK = ["Do", "Fr", "Sa", "So", "Mo", "Di", "Mi"]  # the page runs Thursday to Wednesday
+_DAY = r"(?:Mo|Di|Mi|Do|Fr|Sa|So)\.(?:-(?:Mo|Di|Mi|Do|Fr|Sa|So)\.)?"
+_DAYS = rf"{_DAY}(?:/{_DAY})*"
+_TIMES = r"\d{1,2}:\d\d(?:\s*\([^)]*\))?(?:\s*,\s*\d{1,2}:\d\d(?:\s*\([^)]*\))?)*"
+ARTECHOCK_SEGMENT = re.compile(rf"(?:(?P<daily>tgl\.)(?:\s+außer\s+(?P<exc>{_DAYS}))?|(?P<days>{_DAYS}))\s+(?:auch\s+)?(?P<times>{_TIMES})")
+ARTECHOCK_TIME = re.compile(r"(\d{1,2}:\d\d)(?:\s*\(([^)]*)\))?")
+ARTECHOCK_VERSIONS = {"omu": "OmU", "omdu": "OmU", "omeu": "OmU (English subtitles)", "of": "OV", "ov": "OV"}
+ARTECHOCK_FORMATS = re.compile(r"3D|IMAX|\d+\s?mm", re.I)
+
+
+def plain(fragment):
+    """Text of a piece of HTML on one line."""
+    return " ".join(unescape(re.sub(r"<[^>]+>", "", fragment)).replace("\xa0", " ").split())
+
+
+def artechock_weekdays(text):
+    """"Fr./Sa." or "Do.-Sa./Mi." as a list of weekday names; the week order decides what a range covers."""
+    found = []
+    for part in text.split("/"):
+        first, _, last = part.rstrip(".").partition(".-")
+        start = ARTECHOCK_WEEK.index(first.rstrip("."))
+        stop = ARTECHOCK_WEEK.index(last) if last else start
+        while True:
+            found.append(ARTECHOCK_WEEK[start])
+            if start == stop:
+                break
+            start = (start + 1) % 7
+    return found
+
+
+def artechock_times(text, week):
+    """The time column of the weekly page as [(date, "20:15", remark)], or None when the notation is not understood.
+    "tgl. außer Do. 18:50; Sa. auch 14:50" means every day but Thursday at 18:50, and Saturday at 14:50 as well."""
+    text = " ".join(unescape(re.sub(r"<[^>]+>", "", re.sub(r"<br\s*/?>", " ", text))).replace("\xa0", " ").split())
+    text = " ".join(re.sub(r"\(artechock-[^)]*\)", " ", text).split())  # links to reviews, videos, articles
+    found = []
+    for part in re.split(r";(?![^(]*\))", text):  # a ";" inside a remark does not separate segments
+        segment = ARTECHOCK_SEGMENT.fullmatch(part.strip())
+        if not segment:
+            return None
+        if segment["daily"]:
+            skipped = artechock_weekdays(segment["exc"]) if segment["exc"] else []
+            days = [d for d in ARTECHOCK_WEEK if d not in skipped]
+        else:
+            days = artechock_weekdays(segment["days"])
+        for clock, remark in ARTECHOCK_TIME.findall(segment["times"]):
+            found += [(day, clock.zfill(5), " ".join(remark.split())) for day in days]
+    return [(week[day], clock, remark) for day, clock, remark in found]
+
+
+def artechock_label(tokens, remark):
+    """"OmU", "OV · 3D", "OmU · Preview": the versions and formats from the title, the remark of one showing."""
+    kinds = [ARTECHOCK_VERSIONS[t.lower()] for t in tokens if t.lower() in ARTECHOCK_VERSIONS]
+    formats = [" ".join(t.split()) for t in tokens if ARTECHOCK_FORMATS.fullmatch(t.strip())]
+    note = remark if 0 < len(remark) <= 60 else ""  # a long remark is an event description, not a label
+    return " · ".join([kinds[0] if kinds else "OV"] + formats + ([note] if note else []))
+
+
+def artechock_page(html, page_url, sites, names, today):
+    """Original-version showings of all Munich cinemas from the weekly page oton.htm: one <tr class="start"> per film and
+    version, then a row per further cinema. Returns theaters in the Cinema tab's shape. "names" maps the page's cinema
+    names to ours, and a cinema we have a website for keeps that website as its link."""
+    header = re.search(r"<h2>[^<]*?(\d{1,2})\.(\d{1,2})\.(\d{4})", html.replace("&nbsp;", " "))
+    if not header:
+        raise ValueError("no week header")
+    first = dt.date(int(header[3]), int(header[2]), int(header[1]))
+    week = {name: first + dt.timedelta(days=n) for n, name in enumerate(ARTECHOCK_WEEK)}
+    table = re.search(r'<table[^>]*class="[^"]*\bfilm\b[^"]*"[^>]*>(.*?)</table>', html, re.S)
+    if not table:
+        raise ValueError("no film table")
+    late = lambda clock: (clock < "05:00", clock)  # after-midnight shows belong to the evening before
+    own = {s["name"]: s["url"] for s in sites}
+    cinemas, film, odd = {}, None, collections.Counter()
+    for attrs, inner in re.findall(r"<tr\b([^>]*)>(.*?)</tr>", table[1], re.S):
+        cells = re.findall(r"<td\b([^>]*)>(.*?)</td>", inner, re.S)
+        if "werbung" in attrs or len(cells) < 2:
+            continue
+        if "start" in attrs:
+            film = None  # until the title cell is understood, the rows below belong to no film
+            if len(cells) >= 3:
+                left = cells[0][1]
+                span = re.search(r'<span class="link">(.*?)</span>', left, re.S)
+                title = plain(span[1] if span else left)
+                tokens = re.findall(r"\(([^()]*)\)", plain(left[span.end():]) if span else "")
+                while True:  # a version written inside the title, or a title without a link
+                    tail = re.search(r"\s*\((OmeU|OmU|OmdU|OF|OV|3D|IMAX|\d+\s?mm)\)$", title)
+                    if not tail:
+                        break
+                    tokens.append(tail[1])
+                    title = title[:tail.start()]
+                link = re.search(r'href="([^"]*)"', left)
+                if title:
+                    film = dict(title=title, url=urllib.parse.urljoin(page_url, link[1]) if link else "", tokens=tokens)
+        if film is None:
+            continue
+        place = plain(cells[-2][1])
+        showings = artechock_times(cells[-1][1], week)
+        if not place or showings is None:  # the shape only, never the text: the log is public
+            known = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So", "tgl", "außer", "auch"}
+            shape = plain(cells[-1][1])
+            while (inner := re.sub(r"\([^()]*\)", "\u2022", shape)) != shape:  # remarks, nested ones too, become a dot
+                shape = inner
+            shape = re.sub(r"[^\W\d_]+", lambda word: word[0] if word[0] in known else "w", shape)
+            odd[re.sub(r"\d{1,2}:\d\d", "T", shape).replace("\u2022", "(P)")[:90]] += 1
+            continue
+        href = re.search(r'href="([^"]*)"', cells[-2][1])
+        name = names.get(place, place)
+        theater = cinemas.setdefault(name, dict(name=name, films={}, url=own.get(name) or (
+            urllib.parse.urljoin(page_url, href[1]) if href else page_url)))
+        entry = theater["films"].setdefault(film["title"].lower(), dict(
+            title=film["title"], url=film["url"], fsk="", minutes=0, days={}))
+        for day, clock, remark in showings:
+            if day >= today:
+                label = artechock_label(film["tokens"], remark)
+                groups = entry["days"].setdefault(day.isoformat(), {})
+                groups.setdefault(label, set()).add(clock)
+    if odd:  # shapes only: the log is public
+        print(f"::warning::artechock: {sum(odd.values())} time cells not understood, e.g. {list(odd)[:3]}")
+    theaters = []
+    for theater in cinemas.values():
+        films = []
+        for entry in theater["films"].values():
+            days = {day: sorted(([label, sorted(times, key=late)] for label, times in groups.items()),
+                                key=lambda group: late(group[1][0])) for day, groups in sorted(entry["days"].items())}
+            if days:
+                films.append(dict(entry, days=days))
+        if films:
+            theaters.append(dict(name=theater["name"], url=theater["url"], films=films,
+                                 ovOnly=sorted({day for f in films for day in f["days"]})))
+    return theaters
+
+
+def merge_original_versions(theaters, extra):
+    """Adds the original-version showings to the cinemas already read. A day that the cinema's own page covers stays
+    as that page has it; the other days get the original-version showings, listed in "ovOnly" so the app can say that
+    German-language showings of those days are not here."""
+    by_name = {t["name"]: t for t in theaters}
+    for add in extra:
+        have = by_name.get(add["name"])
+        if not have:
+            theaters.append(add)
+            by_name[add["name"]] = add
+            continue
+        covered = {day for f in have["films"] for day in f["days"]}
+        key = lambda title: re.sub(r"[^a-z0-9äöüß]+", "", title.lower())
+        titles = {key(f["title"]): f for f in have["films"]}
+        added = set()
+        for film in add["films"]:
+            days = {d: v for d, v in film["days"].items() if d not in covered}
+            if not days:
+                continue
+            added |= set(days)
+            if key(film["title"]) in titles:
+                titles[key(film["title"])]["days"].update(days)
+            else:
+                have["films"].append(dict(film, days=days))
+                titles[key(film["title"])] = have["films"][-1]
+        if added:
+            have["ovOnly"] = sorted(set(have.get("ovOnly", [])) | added)
+
+
+def older_original_versions(previous, today):
+    """What a failed artechock page leaves behind: the original-version days kept in the saved theaters."""
+    kept = []
+    for theater in (previous or {}).get("theaters", []):
+        days = set(theater.get("ovOnly", []))
+        films = [dict(f, days={d: v for d, v in f["days"].items() if d in days and d >= today.isoformat()}) for f in theater["films"]]
+        films = [f for f in films if f["days"]]
+        if films:
+            kept.append(dict(name=theater["name"], url=theater["url"], films=films,
+                             ovOnly=sorted({d for f in films for d in f["days"]}), stale=True))
+    return kept
+
+
 def older_data(theater, today):
     """The last known showtimes of a cinema whose page failed, without days that are over."""
     films = []
@@ -670,8 +856,17 @@ def older_data(theater, today):
     return dict(theater, films=films, stale=True) if films else None
 
 
+def without_original_versions(theater):
+    """A saved cinema without the days that came from the original-version list, which is read again every time."""
+    days = set(theater.get("ovOnly", []))
+    films = [dict(f, days={d: v for d, v in f["days"].items() if d not in days}) for f in theater["films"]]
+    return dict(theater, films=[f for f in films if f["days"]], ovOnly=[])
+
+
 def read_cinemas(sites, previous, today):
-    old = {t["name"]: t for t in (previous or {}).get("theaters", [])}
+    ov_site = next((s for s in sites if s.get("parser") == "artechock"), None)
+    sites = [s for s in sites if s.get("parser") != "artechock"]
+    old = {t["name"]: without_original_versions(t) for t in (previous or {}).get("theaters", [])}
     theaters = []
     for number, site in enumerate(sites):
         if number:
@@ -698,8 +893,21 @@ def read_cinemas(sites, previous, today):
                 print(f"::warning::Cinema {site['name']}: no showtimes. {note}" + (" Keeping older data." if kept else ""))
             if kept:
                 theaters.append(kept)
+    if ov_site:
+        time.sleep(2)
+        try:
+            extra = artechock_page(fetch_allowed(ov_site["url"]), ov_site["url"], sites, ov_site.get("names", {}), today)
+            if not extra:
+                raise ValueError("no showtimes found")
+            print(f"Original versions (artechock): {len(extra)} cinemas, {sum(len(t['films']) for t in extra)} films")
+        except Exception as err:
+            note = type(err).__name__ + (f" {err.code}" if hasattr(err, "code") else f": {err}")
+            extra = older_original_versions(previous, today)
+            print(f"::warning::Original versions: no showtimes. {note}" + (" Keeping older data." if extra else ""))
+        merge_original_versions(theaters, extra)
     links = [dict(name=s["name"], url=s.get("link") or s["url"]) for s in sites]
-    return dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), theaters=theaters, links=links)
+    return dict(updated=dt.datetime.now(TZ).isoformat(timespec="minutes"), theaters=theaters, links=links,
+                ovSource=dict(name="artechock.de", url=ov_site["url"]) if ov_site else None)
 
 
 def post(url, fields, referer):

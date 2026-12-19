@@ -166,6 +166,8 @@ def fake_fetch(url):
         return mathaeser_html
     if "museum" in url:
         return museum_html
+    if "artechock" in url:
+        raise OSError("not part of this test")  # the list of original versions has its own tests below
     raise AssertionError("a cinema that is only linked must not be fetched: " + url)
 scrape.fetch_allowed = fake_fetch
 old_film = dict(title="Old film", url="", fsk="", minutes=0, days={"2026-12-17": [["2D", ["18:00"]]], "2026-12-19": [["2D", ["20:00"]]]})
@@ -175,5 +177,136 @@ scrape.fetch_allowed, scrape.time.sleep = real_fetch, real_sleep
 assert [t["name"] for t in result["theaters"]] == ["Mathäser Filmpalast", "CinemaxX", "Museum-Lichtspiele"], [t["name"] for t in result["theaters"]]
 assert result["theaters"][1].get("stale") and list(result["theaters"][1]["films"][0]["days"]) == ["2026-12-19"], result["theaters"][1]
 assert [l["name"] for l in result["links"]] == ["Mathäser Filmpalast", "City-Atelier Kinos", "CinemaxX", "Museum-Lichtspiele"], result["links"]
-assert result["links"][3]["url"] == "https://www.museum-lichtspiele.de/programm?filter=all" and len(fetched) == 2, (result["links"], fetched)
+assert result["links"][3]["url"] == "https://www.museum-lichtspiele.de/programm?filter=all" and len(fetched) == 3, (result["links"], fetched)
 print("museum and cinema list tests passed")
+
+# --- artechock.de original-version list ---
+# Excerpts modelled on the markup of oton.htm (start row with title cell, cinema cell, time cell; further cinemas as plain rows).
+# Titles are invented; the structure, notations and entities are those of the page.
+assert scrape.decode("<meta http-equiv=\"Content-Type\" content=\"text/html; charset=iso-8859-1\">Mäthaeser".encode("latin-1"), None).endswith("Mäthaeser")
+assert scrape.decode("Mäthaeser".encode("utf-8"), None) == "Mäthaeser" and scrape.decode("Mäthaeser".encode("latin-1"), "iso-8859-1") == "Mäthaeser"
+assert scrape.decode(b"<meta charset=nonsense-9>ok", None).endswith("ok")  # an unknown charset name does not stop the run
+
+OTON = """<html><head><meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"></head><body>
+<div class="abschnitt"><div class="c_tab_text"><h2>Filme im Originalton in M&uuml;nchen: Do.&nbsp;17.12.2026 &ndash; Mi.&nbsp;23.12.2026</h2></div></div>
+<table class="linien prog film">
+<tr class="werbung"><td colspan="3">Anzeige</td></tr>
+<tr class="start"><td class="left b"><a href="/film/test1.htm"><strong><span class="link">Der Testfilm</span> (OmU) </strong></a></td>
+<td class="mid b"><a href="mathaeser.htm"><span class="link">Mathäser</span></a></td><td class="right c"> Sa. 10:15; So. 10:15, 20:45 </td></tr>
+<tr><td class="left"></td><td class="mid"><a href="museum.htm"><span class="link">Museum Lichtspiele</span></a></td>
+<td class="right c"> tgl. außer Do. 18:50; Sa. auch 14:50; Fr. 20:15 (Preview)<br><a href="/k.htm" target="_blank">(<span class="link">artechock</span>-Kritik)</a></td></tr>
+<tr><td class="left"></td><td class="mid"><a href="rio.htm"><span class="link">Rio Filmpalast</span></a></td><td class="right c"> Do. 18:00 </td></tr>
+<tr class="start"><td class="left b"><a href="/film/test2.htm"><strong><span class="link">Dritte Dimension</span> (OF) (3D) </strong></a></td>
+<td class="mid b"><a href="city.htm"><span class="link">City-Atelier</span></a></td><td class="right c"> Fr./Sa. 21:00 </td></tr>
+<tr><td class="left"></td><td class="mid"><a href="isabella.htm"><span class="link">Studio Isabella</span></a></td><td class="right c"> So. 18:00 </td></tr>
+<tr class="start"><td class="left b"><strong>Kurzfilmabend (OmU) </strong></td>
+<td class="mid b"><a href="cadillac.htm"><span class="link">Cadillac &amp; Veranda</span></a></td><td class="right c"> Do.-Sa./Mi. 20:00 </td></tr>
+<tr class="start"><td class="left b"><a href="/film/test3.htm"><strong><span class="link">Auf Anfrage</span> (OmeU) (Festival) </strong></a></td>
+<td class="mid b"><a href="arena.htm"><span class="link">Arena Filmtheater</span></a></td><td class="right c"> nach Vereinbarung </td></tr>
+<tr><td class="left"></td><td class="mid"><a href="arri.htm"><span class="link">Astor im Arri</span></a></td><td class="right c"> Mo. 19:00, 22:30 (Q&amp;A; mit Gast) </td></tr>
+</table></body></html>"""
+NAMES = {"Mathäser": "Mathäser Filmpalast", "City-Atelier": "City-Atelier Kinos", "Museum Lichtspiele": "Museum-Lichtspiele"}
+OWN = [dict(name="City-Atelier Kinos", url="https://www.city-kinos.de/")]
+PAGE = "https://www.artechock.de/film/muenchen/oton.htm"
+sat = dt.date(2026, 12, 19)
+week = {n: dt.date(2026, 12, 17) + dt.timedelta(days=i) for i, n in enumerate(scrape.ARTECHOCK_WEEK)}
+
+# notation of the time column
+T = lambda text: scrape.artechock_times(text, week)
+d = lambda n, *rest: (week[n],) + rest
+assert T("Sa. 10:15; So. 10:15, 20:45") == [d("Sa", "10:15", ""), d("So", "10:15", ""), d("So", "20:45", "")]
+assert sorted(T("tgl. 20:00")) == sorted(d(n, "20:00", "") for n in week)
+assert sorted(x[0] for x in T("tgl. außer Do./Fr. 18:50")) == sorted(week[n] for n in ("Sa", "So", "Mo", "Di", "Mi"))
+assert T("Do.-Sa./Mi. 9:30") == [d("Do", "09:30", ""), d("Fr", "09:30", ""), d("Sa", "09:30", ""), d("Mi", "09:30", "")]
+assert T("Sa.-Mo. 20:00") == [d("Sa", "20:00", ""), d("So", "20:00", ""), d("Mo", "20:00", "")]
+assert T("Do. 18:50; Sa. auch 14:50 (Kinderprogramm)") == [d("Do", "18:50", ""), d("Sa", "14:50", "Kinderprogramm")]
+assert T("Fr. 20:15 (Q&amp;A; mit Gast), 22:30") == [d("Fr", "20:15", "Q&A; mit Gast"), d("Fr", "22:30", "")]
+assert T("Fr. 20:00 (artechock-Kritik)(artechock-Artikel)") == [d("Fr", "20:00", "")]
+assert T("nach Vereinbarung") is None and T("") is None and T("Sa. 10:15; irgendwann") is None
+assert scrape.artechock_label(["OmU"], "") == "OmU" and scrape.artechock_label(["OF", "3D"], "") == "OV · 3D"
+assert scrape.artechock_label(["OmeU", "Festival"], "Preview") == "OmU (English subtitles) · Preview"
+assert scrape.artechock_label([], "x" * 80) == "OV"
+
+# a time cell with free text is skipped, and the log gets its shape, never its words
+import io, contextlib
+leak = io.StringIO()
+with contextlib.redirect_stdout(leak):
+    scrape.artechock_page(OTON.replace("nach Vereinbarung", "Sa. 20:00 (Gespräch mit Erika Muster (Moderation Max Beispiel)) und Gast Lisa"), PAGE, OWN, NAMES, sat)
+assert "time cells not understood" in leak.getvalue() and not any(w in leak.getvalue() for w in ("Erika", "Muster", "Beispiel", "Lisa", "Gespr")), leak.getvalue()
+assert "'Sa. T (P) w w w'" in leak.getvalue(), leak.getvalue()
+
+# the page
+log = io.StringIO()
+with contextlib.redirect_stdout(log):
+    found = scrape.artechock_page(OTON, PAGE, OWN, NAMES, sat)
+by = {t["name"]: t for t in found}
+assert list(by) == ["Mathäser Filmpalast", "Museum-Lichtspiele", "City-Atelier Kinos", "Studio Isabella", "Cadillac & Veranda", "Astor im Arri"], list(by)
+assert "Rio Filmpalast" not in by  # only a showing before today
+assert "1 time cells not understood" in log.getvalue() and "['w w']" in log.getvalue() and "Vereinbarung" not in log.getvalue()
+math = by["Mathäser Filmpalast"]["films"][0]
+assert (math["title"], math["url"]) == ("Der Testfilm", "https://www.artechock.de/film/test1.htm"), math
+assert math["days"] == {"2026-12-19": [["OmU", ["10:15"]]], "2026-12-20": [["OmU", ["10:15", "20:45"]]]}, math["days"]
+museum = by["Museum-Lichtspiele"]["films"][0]["days"]
+assert museum["2026-12-19"] == [["OmU", ["14:50", "18:50"]]], museum
+assert museum["2026-12-20"] == [["OmU", ["18:50"]]] and "2026-12-17" not in museum and "2026-12-18" not in museum
+assert min(museum) == "2026-12-19" and max(museum) == "2026-12-23" and len(museum) == 5
+city = by["City-Atelier Kinos"]
+assert city["url"] == "https://www.city-kinos.de/" and city["films"][0]["days"] == {"2026-12-19": [["OV · 3D", ["21:00"]]]}, city
+assert by["Studio Isabella"]["url"] == "https://www.artechock.de/film/muenchen/isabella.htm"
+cadillac = by["Cadillac & Veranda"]["films"][0]
+assert cadillac["title"] == "Kurzfilmabend" and cadillac["url"] == "" and sorted(cadillac["days"]) == ["2026-12-19", "2026-12-23"], cadillac
+# a follow-up row belongs to the film above it, even when that film's own row had a time cell we could not read
+arri = by["Astor im Arri"]["films"][0]
+assert arri["title"] == "Auf Anfrage" and arri["days"] == {"2026-12-21": [["OmU (English subtitles)", ["19:00"]],
+       ["OmU (English subtitles) · Q&A; mit Gast", ["22:30"]]]}, arri
+for t in found:
+    assert t["ovOnly"] == sorted({day for f in t["films"] for day in f["days"]}), t
+try:
+    scrape.artechock_page("<html></html>", PAGE, OWN, NAMES, sat)
+    raise AssertionError("a page without a week header must fail")
+except ValueError:
+    pass
+
+# merging with the cinemas' own pages
+own_math = dict(name="Mathäser Filmpalast", url="m", films=[dict(title="Der Testfilm", url="", fsk="12", minutes=100,
+                days={f"2026-12-{n}": [["2D", ["19:00"]]] for n in range(19, 26)})])
+own_museum = dict(name="Museum-Lichtspiele", url="u", films=[dict(title="Der  Testfilm!", url="", fsk="", minutes=0, days={"2026-12-19": [["OmU", ["16:00"]]]})])
+theaters = [own_math, own_museum]
+scrape.merge_original_versions(theaters, found)
+assert [t["name"] for t in theaters][:2] == ["Mathäser Filmpalast", "Museum-Lichtspiele"] and len(theaters) == 6
+assert not own_math.get("ovOnly") and own_math["films"][0]["days"]["2026-12-20"] == [["2D", ["19:00"]]]  # a fully covered cinema stays as it is
+assert own_museum["films"][0]["days"]["2026-12-19"] == [["OmU", ["16:00"]]]  # the cinema's own day stays as its page has it
+assert own_museum["ovOnly"] == ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23"], own_museum["ovOnly"]
+assert len(own_museum["films"]) == 1 and own_museum["films"][0]["days"]["2026-12-21"] == [["OmU", ["18:50"]]]  # same film, matched by title
+assert own_museum["films"][0]["fsk"] == "" and theaters[2]["name"] == "City-Atelier Kinos"
+
+# the whole run: read, then the page fails, then the cinema's own page works again
+pages, real = [], (scrape.fetch_allowed, scrape.time.sleep)
+scrape.time.sleep = lambda _: None
+sites = [dict(name="City-Atelier Kinos", url="https://www.city-kinos.de/", parser="link"),
+         dict(name="artechock.de Originalton", url=PAGE, parser="artechock", names=NAMES)]
+def serve(url):
+    pages.append(url)
+    return OTON
+scrape.fetch_allowed = serve
+with contextlib.redirect_stdout(io.StringIO()):
+    first = scrape.read_cinemas(sites, None, sat)
+assert pages == [PAGE]  # the cinema that is only linked is still not fetched
+names_first = [t["name"] for t in first["theaters"]]
+assert names_first == ["Mathäser Filmpalast", "Museum-Lichtspiele", "City-Atelier Kinos", "Studio Isabella", "Cadillac & Veranda", "Astor im Arri"], names_first
+assert first["ovSource"] == dict(name="artechock.de", url=PAGE)
+assert [l["name"] for l in first["links"]] == ["City-Atelier Kinos"]  # the list page is a source, not a cinema programme
+def fail(url):
+    raise OSError("down")
+scrape.fetch_allowed = fail
+with contextlib.redirect_stdout(io.StringIO()) as out:
+    second = scrape.read_cinemas(sites, first, dt.date(2026, 12, 20))
+scrape.fetch_allowed, scrape.time.sleep = real
+kept = {t["name"]: t for t in second["theaters"]}
+assert "City-Atelier Kinos" not in kept  # its only showing was yesterday
+assert kept["Mathäser Filmpalast"].get("stale") and list(kept["Mathäser Filmpalast"]["films"][0]["days"]) == ["2026-12-20"], kept["Mathäser Filmpalast"]
+assert "Keeping older data" in out.getvalue()
+# the saved original-version days are not mistaken for the cinema's own days
+stripped = scrape.without_original_versions(first["theaters"][0])
+assert stripped["films"] == [] and stripped["ovOnly"] == [], stripped
+print("artechock tests passed")
