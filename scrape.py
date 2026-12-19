@@ -5,13 +5,16 @@ Standard library only. Reads the schema.org "Event" data that listing pages
 embed for search engines, and skips pages that robots.txt disallows.
 """
 import collections
+import contextlib
 import datetime as dt
+import io
 import json
 import math
 import os
 import re
 import sys
 import time
+import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -284,7 +287,38 @@ def save(result):
         json.dump(result, f, ensure_ascii=False, indent=1)
 
 
+def keep_log(text):
+    """The details of a locked run go into the encrypted list, where the owner can read them, not into the public log."""
+    path = os.path.join(HERE, "events.json")
+    if not text or not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    data["log"] = text[-20000:]
+    save(data)
+
+
 def main():
+    """While the list is locked, the run says nothing about what it read: names, counts and errors of the sources would
+    tell anyone who can see the public Actions log what the app shows. The details are kept in the encrypted list."""
+    if not os.environ.get("APP_PASSWORD", "").strip() or "--health" in sys.argv:
+        return run()
+    buffer, code = io.StringIO(), 0
+    with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
+        try:
+            run()
+        except SystemExit as err:
+            code = err.code or 0
+        except Exception:
+            traceback.print_exc()
+            code = 1
+    keep_log(buffer.getvalue())
+    print("Update finished." if not code else "Update failed.")
+    if code:
+        sys.exit(code)
+
+
+def run():
     offline = "--offline" in sys.argv
     today = dt.datetime.now(TZ).date()
     previous = load("events.json", {"events": [], "sources": []})
@@ -769,8 +803,13 @@ def artechock_page(html, page_url, sites, names, today):
             continue
         place = plain(cells[-2][1])
         showings = artechock_times(cells[-1][1], week)
-        if not place or showings is None:  # shapes only: the log is public
-            odd[re.sub(r"\d{1,2}:\d\d", "T", re.sub(r"\([^)]*\)", "(P)", plain(cells[-1][1])))[:90]] += 1
+        if not place or showings is None:  # the shape only, never the text: the log is public
+            known = {"Mo", "Di", "Mi", "Do", "Fr", "Sa", "So", "tgl", "außer", "auch"}
+            shape = plain(cells[-1][1])
+            while (inner := re.sub(r"\([^()]*\)", "\u2022", shape)) != shape:  # remarks, nested ones too, become a dot
+                shape = inner
+            shape = re.sub(r"[^\W\d_]+", lambda word: word[0] if word[0] in known else "w", shape)
+            odd[re.sub(r"\d{1,2}:\d\d", "T", shape).replace("\u2022", "(P)")[:90]] += 1
             continue
         href = re.search(r'href="([^"]*)"', cells[-2][1])
         name = names.get(place, place)
