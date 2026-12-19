@@ -21,7 +21,13 @@ const raw = string => Buffer.from(string, 'base64');
 
 if (mode === 'seal') {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, readFileSync('events.json'));
+  // Trailing spaces are harmless to JSON.parse and compress to nothing in transit. Padding to a multiple of 256 KiB
+  // keeps the size of the file from showing how much is in the list, and a new iv makes every run look different.
+  const json = readFileSync('events.json');
+  const block = 256 * 1024;
+  const padded = Buffer.alloc(Math.ceil((json.length + 1) / block) * block, 0x20);
+  json.copy(padded);
+  const sealed = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, padded);
   writeFileSync('events.locked.json', JSON.stringify({ locked: 1, iv: b64(iv), data: b64(sealed) }));
   console.log('Event list locked.');
 } else if (mode === 'open' && existsSync('events.locked.json')) {

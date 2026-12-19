@@ -310,3 +310,60 @@ assert "Keeping older data" in out.getvalue()
 stripped = scrape.without_original_versions(first["theaters"][0])
 assert stripped["films"] == [] and stripped["ovOnly"] == [], stripped
 print("artechock tests passed")
+
+# --- locked runs: quiet log, padded and re-sealed list ---
+import base64, os, subprocess, tempfile, shutil
+os.environ["APP_PASSWORD"] = "test-only"
+tmp = tempfile.mkdtemp()
+real_here, real_run = scrape.HERE, scrape.run
+scrape.HERE = tmp
+json.dump(dict(updated="x", sources=[], events=[]), open(os.path.join(tmp, "events.json"), "w"))
+def chatty():
+    print("Secret Cinema Name: 12 films")
+    print("::warning::Secret Source: no events")
+    raise SystemExit(0)
+scrape.run = chatty
+out = io.StringIO()
+with contextlib.redirect_stdout(out):
+    scrape.main()
+assert out.getvalue() == "Update finished.\n", out.getvalue()  # nothing about what was read reaches the public log
+kept = json.load(open(os.path.join(tmp, "events.json")))
+assert "Secret Cinema Name: 12 films" in kept["log"] and "Secret Source" in kept["log"] and kept["events"] == []
+def broken():
+    print("Secret Source: reading")
+    raise KeyError("secret-field")
+scrape.run = broken
+out, code = io.StringIO(), None
+with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+    try:
+        scrape.main()
+    except SystemExit as err:
+        code = err.code
+assert code == 1 and out.getvalue() == "Update failed.\n", (code, out.getvalue())
+assert "KeyError" in json.load(open(os.path.join(tmp, "events.json")))["log"]  # the traceback is kept, in the encrypted list
+scrape.HERE, scrape.run = real_here, real_run
+os.environ.pop("APP_PASSWORD")
+
+if shutil.which("node"):
+    env = dict(os.environ, APP_PASSWORD="test-only")
+    for size in (10, 300_000):
+        work = tempfile.mkdtemp()
+        shutil.copy(ROOT / "lock.mjs", work)
+        data = json.dumps(dict(events=["x" * size]))
+        open(os.path.join(work, "events.json"), "w").write(data)
+        seals = []
+        for _ in range(2):
+            subprocess.run(["node", "lock.mjs", "seal"], cwd=work, env=env, check=True, capture_output=True)
+            seals.append(open(os.path.join(work, "events.locked.json")).read())
+        sizes = {len(json.loads(s)["data"]) for s in seals}
+        assert len(sizes) == 1 and (len(base64.b64decode(json.loads(seals[0])["data"])) - 16) % (256 * 1024) == 0, sizes  # whole 256 KiB blocks plus the 16-byte tag
+        assert seals[0] != seals[1]  # a new iv: the file differs on every run even when the list does not
+        os.remove(os.path.join(work, "events.json"))
+        subprocess.run(["node", "lock.mjs", "open"], cwd=work, env=env, check=True, capture_output=True)
+        assert json.load(open(os.path.join(work, "events.json"))) == json.loads(data)
+        shutil.rmtree(work)
+    print("lock tests passed")
+else:
+    print("lock tests skipped: no node")
+shutil.rmtree(tmp)
+print("quiet log tests passed")
