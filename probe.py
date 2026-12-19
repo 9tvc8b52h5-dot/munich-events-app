@@ -1,27 +1,28 @@
-"""Temporary: does muenchen.de list exhibitions in the markup the existing microdata reader understands? Counts and structure only."""
+"""Temporary: find muenchen.de's exhibition listing and check the markup. Counts and path shapes only."""
 import collections, re, sys, time
 sys.path.insert(0, ".")
 import scrape
 
 BASE = "https://www.muenchen.de"
 hub = scrape.fetch_allowed(BASE + "/veranstaltungen/event")
-slugs = sorted(set(re.findall(r'href="(?:https://www\.muenchen\.de)?/veranstaltungen/event/([a-z0-9-]+)"', hub)))
-print("RESULT category slugs on the events page:", slugs)
-cands = [s for s in slugs if re.search(r"ausstell|museum|kunst|galerie", s)]
-print("RESULT candidates:", cands)
-for number, slug in enumerate(cands[:4]):
+print("RESULT hub bytes", len(hub), "| itemtype Event", hub.count("schema.org/Event"))
+paths = collections.Counter(re.sub(r"[?#].*", "", p) for p in re.findall(r'href="((?:https://www\.muenchen\.de)?/veranstaltungen[^"]*)"', hub))
+short = sorted({re.sub(r"^https://www\.muenchen\.de", "", p) for p in paths if p.count("/") <= 4})
+print("RESULT hub paths (up to 4 segments):", len(short), short[:60])
+words = sorted({p for p in re.findall(r'/veranstaltungen/[a-z0-9/-]*(?:ausstell|museum|kunst)[a-z0-9/-]*', hub)})
+print("RESULT hub paths mentioning ausstell/museum/kunst:", words[:20])
+
+guesses = ["/veranstaltungen/event/ausstellungen", "/veranstaltungen/event/ausstellung", "/veranstaltungen/event/museen", "/veranstaltungen/event/kunst-ausstellungen",
+           "/veranstaltungen/event/kunst-und-ausstellungen", "/veranstaltungen/ausstellungen", "/veranstaltungen/event/museen-ausstellungen"]
+for guess in words[:3] + guesses:
     time.sleep(2)
-    url = f"{BASE}/veranstaltungen/event/{slug}"
     try:
-        html = scrape.fetch_allowed(url)
+        html = scrape.fetch_allowed(BASE + guess)
     except Exception as err:
-        print("RESULT", slug, "failed", type(err).__name__, getattr(err, "code", ""))
+        print("RESULT", guess, "->", type(err).__name__, getattr(err, "code", ""))
         continue
-    source = dict(name="p", category="Exhibition", whole_run=True)
-    found = scrape.microdata(html, source, url)
+    found = scrape.microdata(html, dict(name="p", category="Exhibition", whole_run=True), BASE + guess)
     spans = [(scrape.dt.date.fromisoformat(e["end"]) - scrape.dt.date.fromisoformat(e["start"])).days for e in found]
-    pages = re.findall(r'(?:rel="next"|[?&]page=\d+|seite=\d+)', html)
-    print("RESULT", slug, "| bytes", len(html), "| events read", len(found), "| itemtype Event", html.count("schema.org/Event"),
-          "| with venue", sum(1 for e in found if e["venue"]), "| ranges >0 days", sum(1 for d in spans if d > 0),
-          "| longest range days", max(spans or [0]), "| start dates", (min((e["start"] for e in found), default=None), max((e["start"] for e in found), default=None)),
-          "| pagination hints", len(pages))
+    print("RESULT", guess, "| bytes", len(html), "| itemtype Event", html.count("schema.org/Event"), "| events read", len(found),
+          "| with venue", sum(1 for e in found if e["venue"]), "| ranges >0 days", sum(1 for d in spans if d > 0), "| longest", max(spans or [0]),
+          "| pagination hints", len(re.findall(r'rel="next"|[?&]page=\d+|seite=\d+', html)))
